@@ -18,7 +18,7 @@ class UAV:
         self.at_depot = True  # "True" if UAV is currently at some depot, "False" otherwise
 
         self.destination = None  # The x,y coordinate of destination expressed as (x,y)
-        self.destination_type = None  # The type of the destination (None: waiting assignment, 0:depot, 1: pickup node, 2: delivery node)
+        self.destination_type = None  # The type of the destination (None: stay while waiting assignment, 0:depot, 1: pickup node, 2: delivery node)
 
     def reset(self):
         self.x = self.x_init  # UAV x-coordinate reset
@@ -122,15 +122,51 @@ class Env:
     def step(self, A_list):
         """
 
-        :param A_list: A_list[i] is the destination coordination expressed as "(x,y)" of i-th UAV, or "None" which means stay (parked or hovering)
+        :param A_list: A_list[i]=(x,y,type), (x,y) is the destination coordination, "type" is the destination type, which is consistent with UAV.destination_type
         :return: rewards, next state
         """
-        for uav, action in zip(self.U_list, A_list):
-            if action is None and uav.at_depot is False:    # If no assignment for this UAV and it's hovering
-                uav.energy -= 1 # Energy consumed
-            else:  # If UAV is operating
-                if uav.energy > 0:  # If UAV still has energy
+        for uav, (dest_x, dest_y, dest_type) in zip(self.U_list, A_list):
+            if dest_type is None:  # If no assignment for this UAV
+                if uav.at_depot is False:  # If it's hovering
+                    uav.x
+                    uav.y
                     uav.energy -= 1  # Energy consumed
+                    uav.hooked_request
+                    uav.at_depot
+                    uav.destination
+                    uav.destination_type
+                else:
+                    uav.x
+                    uav.y
+                    uav.energy
+                    uav.hooked_request
+                    uav.at_depot
+                    uav.destination
+                    uav.destination_type
+
+            else:  # If assigned destination to UAV
+                if uav.energy <= 0: # If UAV energy depleted
+                    # Reward? Done?
+                    uav.x
+                    uav.y
+                    uav.energy
+                    uav.hooked_request
+                    uav.at_depot
+                    uav.destination
+                    uav.destination_type
+                    pass
+                else:  # If UAV still has energy
+                    uav.x
+                    uav.y
+                    uav.energy
+                    uav.hooked_request
+                    uav.at_depot
+                    uav.destination
+                    uav.destination_type
+
+                    uav.energy -= 1  # Energy consumed
+
+
                     dx, dy = uav.destination[0] - uav.x, uav.destination[1] - uav.y
                     rem_dist = math.hypot(dx, dy)
                     if rem_dist <= uav.velocity:  # If UAV arrives at its destination
@@ -149,10 +185,6 @@ class Env:
                         # Advance towards its destination
                         uav.x += uav.velocity * dx / rem_dist
                         uav.y += uav.velocity * dy / rem_dist
-
-
-                else:  # If UAV is drained
-                    pass
 
 
 if __name__ == '__main__':
