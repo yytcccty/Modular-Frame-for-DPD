@@ -10,12 +10,14 @@ class UAV:
         self.x = init_cord[0]  # UAV current x-coordinate
         self.y = init_cord[1]  # UAV current y-coordinate
 
-        self.velocity = uav_type[0]  # UAV velocity (a constant)
+        self.velocity = uav_type[0]  # UAV velocity (a constant float)
         self.energy_lim = uav_type[1]  # UAV energy capacity (expressed as total capable flight time)
         self.energy = self.energy_lim  # UAV current energy level (expressed as remaining capable flight time)
 
-        self.hooked_request = None  # The request that UAV has served its pickup point
-        self.destination = None  # The x,y coordinate of destination
+        self.hooked_request = None  # The request that UAV has served its pickup point (None: no hooked; int: request id)
+        self.at_depot = True  # "True" if UAV is currently at some depot, "False" otherwise
+
+        self.destination = None  # The x,y coordinate of destination expressed as (x,y)
         self.destination_type = None  # The type of the destination (None: waiting assignment, 0:depot, 1: pickup node, 2: delivery node)
 
     def reset(self):
@@ -23,6 +25,8 @@ class UAV:
         self.y = self.y_init  # UAV y-coordinate reset
         self.energy = self.energy_lim  # UAV energy level reset
         self.hooked_request = None  # UAV-request link reset
+        self.at_depot = True  # UAV at depot flag reset
+
         self.destination = None  # UAV destination reset
         self.destination_type = None  # UAV destination type reset
 
@@ -53,6 +57,7 @@ class Env:
         self.R_init_num = self.rng.integers(0, self.R_density, endpoint=True)
         self.R_init_list = []
         self.R_active = []
+        self.R_id = 0
 
         self.t = 0
 
@@ -78,6 +83,8 @@ class Env:
         # Initial request generation
         self.R_init_list.extend(self.gen_request(self.R_init_num))
         self.R_active.extend(self.R_init_list)
+        ####################################
+        # Reward shaping
 
     def gen_request(self, num):
         req_list = []
@@ -97,40 +104,55 @@ class Env:
             de_start = self.rng.integers(earliest, tmp)  # Delivery time window start time
             de_ddl = self.rng.integers(tmp, latest)  # Delivery time window end time
             # Request format: (x_pickup,y_pickup,e_pickup,l_pickup,x_delivery,y_x_delivery,e_x_delivery,l_x_delivery)
-            req_list.append((pk_cord[0], pk_cord[1], pk_start, pk_ddl, de_cord[0], de_cord[1], de_start, de_ddl))
+            tmp = {"id": self.R_id, "pk_x": pk_cord[0], "pk_y": pk_cord[1], "pk_start": pk_start, "pk_ddl": pk_ddl,
+                   "de_x": de_cord[0], "de_y": de_cord[1], "de_start": de_start, "de_ddl": de_ddl}
+            req_list.append(tmp)
+            self.R_id += 1
         return req_list
 
     def reset(self):
         for uav in self.U_list:  # Reset UAVs
             uav.reset()
         self.R_active = self.R_init_list  # Reset requests
+        self.R_id = self.R_init_num  # Reset request id
         self.t = 0  # Reset time step
+        init_state = []  # Reset environment state
+        return init_state
 
-    def step(self):
-        for uav in self.U_list:
-            if uav.destination is not None:  # If UAV is operating
+    def step(self, A_list):
+        """
+
+        :param A_list: A_list[i] is the destination coordination expressed as "(x,y)" of i-th UAV, or "None" which means stay (parked or hovering)
+        :return: rewards, next state
+        """
+        for uav, action in zip(self.U_list, A_list):
+            if action is None and uav.at_depot is False:    # If no assignment for this UAV and it's hovering
+                uav.energy -= 1 # Energy consumed
+            else:  # If UAV is operating
                 if uav.energy > 0:  # If UAV still has energy
+                    uav.energy -= 1  # Energy consumed
                     dx, dy = uav.destination[0] - uav.x, uav.destination[1] - uav.y
                     rem_dist = math.hypot(dx, dy)
                     if rem_dist <= uav.velocity:  # If UAV arrives at its destination
-                        uav.x, uav.y = uav.destination[0], uav.destination[1]   # Update coordinate
-                        if uav.destination_type == 0:   # If arrives at depot
-                            uav.energy = uav.energy_lim # Energy replenished
-                        elif uav.destination_type == 1: # If arrives at a pickup depot
-                            #   Add the request to list going to be inactivated
+                        uav.x, uav.y = uav.destination[0], uav.destination[1]  # Update coordinate
+                        if uav.destination_type == 0:  # If arrives at a depot
+                            uav.energy = uav.energy_lim  # Energy replenished
+                        elif uav.destination_type == 1:  # If arrives at a pickup point
+                            #   Add the request to the ready-to-be-inactivated list
+
                             #   Hook the corresponding request
 
-                        else:
+                        else:  # If arrives at a delivery point
 
 
-                    else:  # Advances at the destination
+                    else:  # If UAV hasn't arrived at its destination
+                        # Advance towards its destination
                         uav.x += uav.velocity * dx / rem_dist
                         uav.y += uav.velocity * dy / rem_dist
 
-                    uav.energy -= 1
-                else:   # If UAV is drained
-                    pass
 
+                else:  # If UAV is drained
+                    pass
 
 
 if __name__ == '__main__':
