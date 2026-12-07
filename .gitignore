@@ -1,0 +1,4 @@
+# ignore .idea folder
+.idea
+# ignore tmp.py file
+/tmp.py
