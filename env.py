@@ -17,18 +17,12 @@ class UAV:
         self.hooked_request = None  # The request that UAV has served its pickup point (None: no hooked; int: request id)
         self.at_depot = True  # "True" if UAV is currently at some depot, "False" otherwise
 
-        self.destination = None  # The x,y coordinate of destination expressed as (x,y)
-        self.destination_type = None  # The type of the destination (None: stay while waiting assignment, 0:depot, 1: pickup node, 2: delivery node)
-
     def reset(self):
         self.x = self.x_init  # UAV x-coordinate reset
         self.y = self.y_init  # UAV y-coordinate reset
         self.energy = self.energy_lim  # UAV energy level reset
         self.hooked_request = None  # UAV-request link reset
         self.at_depot = True  # UAV at depot flag reset
-
-        self.destination = None  # UAV destination reset
-        self.destination_type = None  # UAV destination type reset
 
 
 class Env:
@@ -55,9 +49,10 @@ class Env:
 
         self.R_density = request_density
         self.R_init_num = self.rng.integers(0, self.R_density, endpoint=True)
-        self.R_init_list = []
-        self.R_active = []
-        self.R_id = 0
+        self.R_init_dict = dict()
+        self.R_active_dict = dict()
+        self.R_unfinished_dict = dict()
+        self.R_id = self.R_init_num
 
         self.t = 0
 
@@ -66,7 +61,7 @@ class Env:
         self.D_list = [(self.rng.uniform(0.0, self.B), self.rng.uniform(0.0, self.H)) for _ in
                        range(self.D_num)]
 
-        # Initialize UAVs
+        # # Initialize UAVs
         # Divide UAVs of different models into different depots randomly
         tmp = self.D_num * self.U_model_num  # Different categories
         weights = [self.rng.random() for _ in range(tmp)]
@@ -81,110 +76,140 @@ class Env:
                            range(self.U_model_num))
 
         # Initial request generation
-        self.R_init_list.extend(self.gen_request(self.R_init_num))
-        self.R_active.extend(self.R_init_list)
+        self.R_init_dict = {i: self.gen_request() for i in range(self.R_init_num)}
+        self.R_active_dict=self.R_init_dict
+        self.R_unfinished_dict=self.R_init_dict
         ####################################
         # Reward shaping
 
-    def gen_request(self, num):
-        req_list = []
-        for _ in range(num):
-            pk_cord = (self.rng.uniform(0.0, self.B), self.rng.uniform(0.0, self.H))  # Pickup point location
-            de_cord = (self.rng.uniform(0.0, self.B), self.rng.uniform(0.0, self.H))  # Delivery point location
-            travel_dist = math.hypot(pk_cord[0] - de_cord[0],
-                                     pk_cord[1] - de_cord[1])  # Distance between pickup and delivery point
-            pk_start = self.rng.integers(self.t + 15, self.t + 25)  # Pickup time window start time
-            pk_ddl = pk_start + self.rng.integers(15, 25)  # Pickup time window end time
+    def gen_request(self, num=1):
 
-            earliest = pk_start + math.floor(
-                travel_dist / self.U_max_speed)  # Earliest arrival time at delivery point theoretically
-            latest = pk_ddl + math.ceil(
-                travel_dist / self.U_min_speed)  # Latest arrival time at delivery point theoretically
-            tmp = self.rng.integers(earliest + 1, latest - 1)
-            de_start = self.rng.integers(earliest, tmp)  # Delivery time window start time
-            de_ddl = self.rng.integers(tmp, latest)  # Delivery time window end time
-            # Request format: (x_pickup,y_pickup,e_pickup,l_pickup,x_delivery,y_x_delivery,e_x_delivery,l_x_delivery)
-            tmp = {"id": self.R_id, "pk_x": pk_cord[0], "pk_y": pk_cord[1], "pk_start": pk_start, "pk_ddl": pk_ddl,
-                   "de_x": de_cord[0], "de_y": de_cord[1], "de_start": de_start, "de_ddl": de_ddl}
-            req_list.append(tmp)
-            self.R_id += 1
-        return req_list
+        pk_cord = (self.rng.uniform(0.0, self.B), self.rng.uniform(0.0, self.H))  # Pickup point location
+        de_cord = (self.rng.uniform(0.0, self.B), self.rng.uniform(0.0, self.H))  # Delivery point location
+        travel_dist = math.hypot(pk_cord[0] - de_cord[0],
+                                 pk_cord[1] - de_cord[1])  # Distance between pickup and delivery point
+        pk_start = self.rng.integers(self.t + 15, self.t + 25)  # Pickup time window start time
+        pk_ddl = pk_start + self.rng.integers(15, 25)  # Pickup time window end time
+
+        earliest = pk_start + math.floor(
+            travel_dist / self.U_max_speed)  # Earliest arrival time at delivery point theoretically
+        latest = pk_ddl + math.ceil(
+            travel_dist / self.U_min_speed)  # Latest arrival time at delivery point theoretically
+        tmp = self.rng.integers(earliest + 1, latest - 1)
+        de_start = self.rng.integers(earliest, tmp)  # Delivery time window start time
+        de_ddl = self.rng.integers(tmp, latest)  # Delivery time window end time
+
+        # Request format: (x_pickup,y_pickup,e_pickup,l_pickup,x_delivery,y_x_delivery,e_x_delivery,l_x_delivery)
+        tmp = {"pk_x": pk_cord[0], "pk_y": pk_cord[1], "pk_start": pk_start, "pk_ddl": pk_ddl,
+               "de_x": de_cord[0], "de_y": de_cord[1], "de_start": de_start, "de_ddl": de_ddl}
+
+        return tmp
 
     def reset(self):
+
         for uav in self.U_list:  # Reset UAVs
             uav.reset()
-        self.R_active = self.R_init_list  # Reset requests
+
+        self.R_active_dict = self.R_init_dict  # Reset active requests
+        self.R_unfinished_dict = self.R_init_dict   # Reset unfinished requests
         self.R_id = self.R_init_num  # Reset request id
         self.t = 0  # Reset time step
+
         init_state = []  # Reset environment state
+
         return init_state
 
     def step(self, A_list):
         """
 
-        :param A_list: A_list[i]=(x,y,type), (x,y) is the destination coordination, "type" is the destination type, which is consistent with UAV.destination_type
+        :param A_list: A_list[i]=(x,y,type,id), the i-th UAV action, "(x,y)" is the destination coordination, "type" is the destination type, (0: stay unmoved, 1:depot, 2: pickup node, 3: delivery node), "id" is the key in request dict if "type" is 2 or 3
         :return: rewards, next state
         """
-        for uav, (dest_x, dest_y, dest_type) in zip(self.U_list, A_list):
-            if dest_type is None:  # If no assignment for this UAV
-                if uav.at_depot is False:  # If it's hovering
-                    uav.x
-                    uav.y
-                    uav.energy -= 1  # Energy consumed
-                    uav.hooked_request
-                    uav.at_depot
-                    uav.destination
-                    uav.destination_type
-                else:
-                    uav.x
-                    uav.y
-                    uav.energy
-                    uav.hooked_request
-                    uav.at_depot
-                    uav.destination
-                    uav.destination_type
+        inactivated_request_id_set = set()  # Hooked request ids in this time step
+        finished_request_id_set = set() # Finished request ids in this time step
 
-            else:  # If assigned destination to UAV
+        # Update UAVs status based on Action list
+        for uav, (dest_x, dest_y, dest_type, req_id) in zip(self.U_list, A_list):
+            if dest_type == 0:  # If told to stay
+                if not uav.at_depot:  # If told to stay in the air
+                    # (uav.x, uav.y): Coordination remains unchanged
+                    uav.energy -= 1  # Energy consumed
+                    # uav.hooked_request: hooked request remains unchanged
+                    # uav.at_depot: At-depot state remains unchanged
+
+                else:   # If told to stay at some depot
+                    # (uav.x, uav.y): Coordination remains unchanged
+                    #   uav.energy:  Energy remains unchanged
+                    #   uav.hooked_request: Hooked request remains unchanged
+                    #   uav.at_depot: At-depot state remains unchanged
+                    pass
+
+
+            else:  # If assigned a destination
                 if uav.energy <= 0: # If UAV energy depleted
+                    ##############
                     # Reward? Done?
-                    uav.x
-                    uav.y
-                    uav.energy
-                    uav.hooked_request
-                    uav.at_depot
-                    uav.destination
-                    uav.destination_type
+                    pass
+                    ##############
+                    #   (uav.x, uav.y): Coordination remains unchanged
+                    #   uav.energy: Energy remains unchanged
+                    #   uav.hooked_request: Hooked request remains unchanged
+                    #   uav.at_depot: At-depot state remains unchanged (though must be False)
                     pass
                 else:  # If UAV still has energy
-                    uav.x
-                    uav.y
-                    uav.energy
-                    uav.hooked_request
-                    uav.at_depot
-                    uav.destination
-                    uav.destination_type
-
                     uav.energy -= 1  # Energy consumed
 
-
-                    dx, dy = uav.destination[0] - uav.x, uav.destination[1] - uav.y
+                    # Calculate distance to the destination
+                    dx, dy = dest_x - uav.x, dest_y - uav.y
                     rem_dist = math.hypot(dx, dy)
-                    if rem_dist <= uav.velocity:  # If UAV arrives at its destination
-                        uav.x, uav.y = uav.destination[0], uav.destination[1]  # Update coordinate
-                        if uav.destination_type == 0:  # If arrives at a depot
-                            uav.energy = uav.energy_lim  # Energy replenished
-                        elif uav.destination_type == 1:  # If arrives at a pickup point
-                            #   Add the request to the ready-to-be-inactivated list
 
-                            #   Hook the corresponding request
-
-                        else:  # If arrives at a delivery point
-
-
-                    else:  # If UAV hasn't arrived at its destination
+                    if rem_dist > uav.velocity:  # If UAV doesn't arrive at the destination
                         # Advance towards its destination
                         uav.x += uav.velocity * dx / rem_dist
                         uav.y += uav.velocity * dy / rem_dist
+
+                        #   uav.hooked_request: Hooked request remains unchanged
+                        uav.at_depot = False   # Must not at some depot
+
+                    else:   # If UAV arrives at the destination
+                        uav.x, uav.y = dest_x, dest_y  # Update coordinate
+                        if dest_type == 1:  # If arrives at some depot
+                            uav.energy = uav.energy_lim # Energy replenished
+                            # uav.hooked_request: Hooked request remains unchanged
+                            uav.at_depot = True # At some depot
+                        elif dest_type == 2:    # If arrives at some pickup point
+                            if self.R_active_dict[req_id]["pk_start"] <= self.t <= self.R_active_dict[req_id]["pk_ddl"]:    # If fit the pickup time window
+                                uav.hooked_request = req_id # Hook the corresponding request
+                                inactivated_request_id_set.add(req_id)  # Record the hooked request id
+                                uav.at_depot = False # Must not at some depot
+                            elif self.t < self.R_active_dict[req_id]["pk_start"]:   # If arrive the pickup point too early
+
+                            else:   # If arrive the pickup point too late
+
+
+
+                        else:   # If arrives at the corresponding delivery point
+                            uav.hooked_request = None   # No hooked request
+                            finished_request_id_set.add(req_id) # Record the finished request id
+                            uav.at_depot = False # Must not at some depot
+
+        #   #   Update two request dicts
+        self.R_active_dict = [r for r in self.R_active_dict if r["id"] not in inactivated_request_id_set]   # Delete the inactive requests from the active request dict
+        self.R_unfinished_dict = [r for r in self.R_active_dict if r["id"] not in finished_request_id_set]  # Delete the finished requests from the unfinished request dict
+        #   Generate new requests (possibly)
+        if self.rng.random() > 0.5: # Each time step has 50% probability of generating new requests
+            new_generated_request_num = self.rng.integers(1, self.R_density)    # Determine newly generated request number
+            new_generated_requests = self.gen_request(new_generated_request_num)    # Generate new requests
+            self.R_active_dict.extend(new_generated_requests)   # Add new requests into active request dict
+            self.R_unfinished_dict.extend(new_generated_requests)   # Add new requests into unfinished request dict
+
+
+
+
+
+
+
+
 
 
 if __name__ == '__main__':
