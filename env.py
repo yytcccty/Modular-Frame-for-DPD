@@ -133,7 +133,10 @@ class Env:
         return tmp
 
     def reset(self):
-
+        """
+        Reset the environment
+        :return: Environmental initial state
+        """
         for uav in self.U_list:  # Reset UAVs
             uav.reset()
 
