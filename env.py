@@ -4,6 +4,11 @@ import numpy as np
 
 class UAV:
     def __init__(self, init_cord, uav_type):
+        """
+
+        :param init_cord: Initial coordinates of UAV (at some depot) expressed as (x,y)
+        :param uav_type: UAV model expressed as (velocity, energy_lim)
+        """
         self.x_init = init_cord[0]  # UAV initial x-coordinate
         self.y_init = init_cord[1]  # UAV initial y-coordinate
 
@@ -18,6 +23,10 @@ class UAV:
         self.at_depot = True  # "True" if UAV is currently at some depot, "False" otherwise
 
     def reset(self):
+        """
+        Reset the UAV
+        :return:
+        """
         self.x = self.x_init  # UAV x-coordinate reset
         self.y = self.y_init  # UAV y-coordinate reset
         self.energy = self.energy_lim  # UAV energy level reset
@@ -28,15 +37,25 @@ class UAV:
 class Env:
     def __init__(self, boundary_width=10., boundary_height=10., depot_num=5, uav_num=50, uav_model=None, car_num=3,
                  seed=42, request_density=10, ):
-
-        self.B = boundary_width
-        self.H = boundary_height
+        """
+        Environment initialization. A rectangle area.
+        :param boundary_width: X coordinate range in [0., boundary_width]
+        :param boundary_height: Y coordinate range in [0., boundary_height]
+        :param depot_num: Depot number
+        :param uav_num: UAV number
+        :param uav_model: A list containing (velocity, energy_lim) models
+        :param car_num: Car number
+        :param seed: Random seed
+        :param request_density: Maximum number of new requests per time step
+        """
+        self.B = float(boundary_width)
+        self.H = float(boundary_height)
 
         self.D_num = depot_num
         self.D_list = []
 
         self.U_num = uav_num
-        self.U_model = [(0.2, 30), (0.4, 25), (0.6, 20)] if uav_model is None else uav_model
+        self.U_model = [(0.2, 30), (0.4, 25), (0.6, 20)] if uav_model is None else uav_model  # Default models
         self.U_max_speed = float(max(a for a, b in self.U_model))
         self.U_min_speed = float(min(a for a, b in self.U_model))
         self.U_model_num = len(self.U_model)
@@ -48,13 +67,13 @@ class Env:
         self.rng = np.random.default_rng(seed)
 
         self.R_density = request_density
-        self.R_init_num = self.rng.integers(0, self.R_density, endpoint=True)
-        self.R_init_dict = dict()
-        self.R_active_dict = dict()
-        self.R_unfinished_dict = dict()
-        self.R_id = self.R_init_num
+        self.R_init_num = self.rng.integers(0, self.R_density, endpoint=True)  # Initial request number
+        self.R_init_dict = dict()  # Initial request dict
+        self.R_active_dict = dict()  # Active request dict
+        self.R_unfinished_dict = dict()  # Unfinished request dict
+        self.R_id = self.R_init_num  # Provide id for newly generated request
 
-        self.t = 0
+        self.t = 0  # System timestep
 
         ####################################
         # Initialize depot location
@@ -64,19 +83,21 @@ class Env:
         # # Initialize UAVs
         # Divide UAVs of different models into different depots randomly
         tmp = self.D_num * self.U_model_num  # Different categories
-        weights = [self.rng.random() for _ in range(tmp)]
-        s = sum(weights)
-        divide = [int(self.U_num * i / s) for i in weights]
-        rem = tmp - sum(divide)
+        weights = [self.rng.random() for _ in range(tmp)]  # Assign weights for each category
+        s = sum(weights)  # Total weight
+        divide = [int(self.U_num * i / s) for i in weights]  # UAV number of each category
+        rem = tmp - sum(divide)  # Undistributed UAV number (from rounding possibly)
         for _ in range(rem):
-            divide[self.rng.integers(0, tmp)] += 1
-        divide = [divide[i * self.U_model_num:(i + 1) * self.U_model_num] for i in range(self.D_num)]
+            divide[self.rng.integers(0, tmp)] += 1  # Distribute them randomly
+        divide = [divide[i * self.U_model_num:(i + 1) * self.U_model_num] for i in
+                  range(self.D_num)]  # reshape from 1-D to 2-D (self.D_num, self.U_model_num)
 
         self.U_list.extend([UAV(self.D_list[i], self.U_model[j])] * divide[i][j] for i in range(self.D_num) for j in
-                           range(self.U_model_num))
+                           range(self.U_model_num))  # Generate UAV instance list
 
         # Initial request generation
         self.R_init_dict = {i: self.gen_request() for i in range(self.R_init_num)}
+        # Initially, active requests and unfinished requests are initial requests
         self.R_active_dict = self.R_init_dict
         self.R_unfinished_dict = self.R_init_dict
 
@@ -186,11 +207,11 @@ class Env:
                         elif dest_type == 2:  # If arrives at some pickup point
                             uav.at_depot = False  # At-depot state turns to "False"
                             if self.R_active_dict[req_id]["pk_start"] <= self.t <= self.R_active_dict[req_id][
-                                    "pk_ddl"]:  # If the pickup time window is respected
+                                "pk_ddl"]:  # If the pickup time window is respected
                                 uav.hooked_request = req_id  # Hook the corresponding request by its id
                                 hooked_request_id_set.add(req_id)  # Record the hooked request id
                             elif self.t < self.R_active_dict[req_id][
-                                    "pk_start"]:  # If arrive the pickup point too early
+                                "pk_start"]:  # If arrive the pickup point too early
                                 # uav.hooked_request: Hooked request id remains unchanged (Must be "None")
                                 pass
                             else:  # If arrive the pickup point too late
@@ -203,12 +224,12 @@ class Env:
                         else:  # If arrives at the corresponding delivery point
                             uav.at_depot = False  # At-depot state turns to "False"
                             if self.R_unfinished_dict[req_id]["de_start"] <= self.t <= self.R_unfinished_dict[req_id][
-                                    "de_ddl"]:  # If the delivery time window is respected
+                                "de_ddl"]:  # If the delivery time window is respected
                                 uav.hooked_request = None  # Hooked request state turns to "None"
                                 finished_request_id_set.add(req_id)  # Record the finished request id
 
                             elif self.t < self.R_unfinished_dict[req_id][
-                                    "de_start"]:  # If arrive the delivery point too early
+                                "de_start"]:  # If arrive the delivery point too early
                                 # uav.hooked_request: Hooked request id remains unchanged (Must be some integer)
                                 pass
 
@@ -244,7 +265,8 @@ class Env:
         #   Generate new requests (possibly)
         if self.rng.random() > 0.5:  # Each time step has 50% probability of generating new requests
             new_generated_request_num = self.rng.integers(1, self.R_density)  # Determine newly generated request number
-            new_generated_requests_dict = {i: self.gen_request() for i in range(self.R_id, self.R_id + new_generated_request_num)}  # Generate new requests
+            new_generated_requests_dict = {i: self.gen_request() for i in range(self.R_id,
+                                                                                self.R_id + new_generated_request_num)}  # Generate new requests
             self.R_id += new_generated_request_num  # Request id update
             self.R_active_dict.update(new_generated_requests_dict)  # Add new requests into active request dict
             self.R_unfinished_dict.update(new_generated_requests_dict)  # Add new requests into unfinished request dict
