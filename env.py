@@ -77,8 +77,8 @@ class Env:
 
         ####################################
         # Initialize depot location
-        self.D_list = [(self.rng.uniform(0.0, self.B), self.rng.uniform(0.0, self.H)) for _ in
-                       range(self.D_num)]
+        self.D_list.extend([(self.rng.uniform(0.0, self.B), self.rng.uniform(0.0, self.H)) for _ in
+                            range(self.D_num)])
 
         # # Initialize UAVs
         # Divide UAVs of different models into different depots randomly
@@ -86,14 +86,15 @@ class Env:
         weights = [self.rng.random() for _ in range(tmp)]  # Assign weights for each category
         s = sum(weights)  # Total weight
         divide = [int(self.U_num * i / s) for i in weights]  # UAV number of each category
-        rem = tmp - sum(divide)  # Undistributed UAV number (from rounding possibly)
+        rem = self.U_num - sum(divide)  # Undistributed UAV number (from rounding possibly)
         for _ in range(rem):
             divide[self.rng.integers(0, tmp)] += 1  # Distribute them randomly
         divide = [divide[i * self.U_model_num:(i + 1) * self.U_model_num] for i in
                   range(self.D_num)]  # reshape from 1-D to 2-D (self.D_num, self.U_model_num)
 
-        self.U_list.extend([UAV(self.D_list[i], self.U_model[j])] * divide[i][j] for i in range(self.D_num) for j in
-                           range(self.U_model_num))  # Generate UAV instance list
+        for i in range(self.D_num):
+            for j in range(self.U_model_num):
+                self.U_list.extend([UAV(self.D_list[i], self.U_model[j])] * divide[i][j])  # Generate UAV instance list
 
         # Initial request generation
         self.R_init_dict = {i: self.gen_request() for i in range(self.R_init_num)}
@@ -132,6 +133,13 @@ class Env:
 
         return tmp
 
+    def get_state(self):
+        """
+        Get the current environment State
+        :return: (current time step, depot info, UAV info, active request info)
+        """
+        return self.t, self.D_list, self.U_list, self.R_active_dict
+
     def reset(self):
         """
         Reset the environment
@@ -145,9 +153,7 @@ class Env:
         self.R_id = self.R_init_num  # Reset request id
         self.t = 0  # Reset time step
 
-        init_state = []  # Reset environment state
-
-        return init_state
+        return self.get_state()
 
     def step(self, A_list):
         """
@@ -156,6 +162,11 @@ class Env:
         :return: rewards, next state
         """
         self.t += 1  # Time step incremented by 1
+
+        ###############
+        reward = 0.  # Reward
+        pass
+        ###############
 
         hooked_request_id_set = set()  # Recode hooked request ids in this time step
         finished_request_id_set = set()  # Record finished request ids in this time step
@@ -274,6 +285,18 @@ class Env:
             self.R_active_dict.update(new_generated_requests_dict)  # Add new requests into active request dict
             self.R_unfinished_dict.update(new_generated_requests_dict)  # Add new requests into unfinished request dict
 
+        return reward, self.get_state()
+
 
 if __name__ == '__main__':
+    env = Env()
+    env.reset()
+    A_list = [(0., 0., 0, 0)] * env.U_num
+    for _ in range(50):
+        reward, (t, depot_info, UAV_info, Active_request_info) = env.step(A_list)
+        print('----------------------------------------------------------------')
+        print(f"Time step: ", t)
+        print(f"Reward: ", reward)
+        print(f"Active Request Number: {len(Active_request_info)}")
+
     pass
