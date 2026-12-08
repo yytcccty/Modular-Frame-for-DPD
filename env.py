@@ -79,11 +79,17 @@ class Env:
         self.R_init_dict = {i: self.gen_request() for i in range(self.R_init_num)}
         self.R_active_dict = self.R_init_dict
         self.R_unfinished_dict = self.R_init_dict
+
         ####################################
-        # Reward shaping
+        # Reward shaping parameters
+        pass
 
-    def gen_request(self, num=1):
-
+    def gen_request(self):
+        """
+        Generate one new request
+        :return: a request dict {"pk_x": float, "pk_y": float, "pk_start": int, "pk_ddl": int,
+               "de_x": float, "de_y": float, "de_start": int, "de_ddl": int}
+        """
         pk_cord = (self.rng.uniform(0.0, self.B), self.rng.uniform(0.0, self.H))  # Pickup point location
         de_cord = (self.rng.uniform(0.0, self.B), self.rng.uniform(0.0, self.H))  # Delivery point location
         travel_dist = math.hypot(pk_cord[0] - de_cord[0],
@@ -121,7 +127,7 @@ class Env:
 
     def step(self, A_list):
         """
-
+        Maintain State based on Actions
         :param A_list: A_list[i]=(x,y,type,id), the i-th UAV action, "(x,y)" is the destination coordination, "type" is the destination type, (0: stay unmoved, 1:depot, 2: pickup node, 3: delivery node), "id" is the key in request dict if "type" is 2 or 3
         :return: rewards, next state
         """
@@ -178,15 +184,14 @@ class Env:
                             # uav.hooked_request: Hooked request remains unchanged
                             uav.at_depot = True  # At some depot
                         elif dest_type == 2:  # If arrives at some pickup point
+                            uav.at_depot = False  # At-depot state turns to "False"
                             if self.R_active_dict[req_id]["pk_start"] <= self.t <= self.R_active_dict[req_id][
-                                "pk_ddl"]:  # If the pickup time window is respected
+                                    "pk_ddl"]:  # If the pickup time window is respected
                                 uav.hooked_request = req_id  # Hook the corresponding request by its id
                                 hooked_request_id_set.add(req_id)  # Record the hooked request id
-                                uav.at_depot = False  # Must not at some depot
                             elif self.t < self.R_active_dict[req_id][
-                                "pk_start"]:  # If arrive the pickup point too early
+                                    "pk_start"]:  # If arrive the pickup point too early
                                 # uav.hooked_request: Hooked request id remains unchanged (Must be "None")
-                                uav.at_depot = False  # At-depot state must be "False"
                                 pass
                             else:  # If arrive the pickup point too late
                                 ###############
@@ -194,19 +199,25 @@ class Env:
                                 pass
                                 ###############
                                 # uav.hooked_request: Hooked request id remains unchanged (Must be "None")
-                                # uav.at_depot: At-depot state remains unchanged
 
                         else:  # If arrives at the corresponding delivery point
+                            uav.at_depot = False  # At-depot state turns to "False"
                             if self.R_unfinished_dict[req_id]["de_start"] <= self.t <= self.R_unfinished_dict[req_id][
                                     "de_ddl"]:  # If the delivery time window is respected
                                 uav.hooked_request = None  # Hooked request state turns to "None"
                                 finished_request_id_set.add(req_id)  # Record the finished request id
-                                uav.at_depot = False  # Must not at some depot
-                            elif self.t < self.R_unfinished_dict[req_id]["de_start"]:  # If arrive the delivery point too early
 
-                            else:   # If arrive the delivery point too late
+                            elif self.t < self.R_unfinished_dict[req_id][
+                                    "de_start"]:  # If arrive the delivery point too early
+                                # uav.hooked_request: Hooked request id remains unchanged (Must be some integer)
+                                pass
 
-
+                            else:  # If arrive the delivery point too late
+                                ###############
+                                #   Impossible to happen by the following self.R_unfinished_dict maintenance
+                                pass
+                                ###############
+                                uav.hooked_request = None  # Turns to the no hooked request state
 
         #   #   Update two request dicts
         unhooked_request_id_set = {k for k, v in self.R_active_dict.items() if
@@ -233,9 +244,10 @@ class Env:
         #   Generate new requests (possibly)
         if self.rng.random() > 0.5:  # Each time step has 50% probability of generating new requests
             new_generated_request_num = self.rng.integers(1, self.R_density)  # Determine newly generated request number
-            new_generated_requests = self.gen_request(new_generated_request_num)  # Generate new requests
-            self.R_active_dict.extend(new_generated_requests)  # Add new requests into active request dict
-            self.R_unfinished_dict.extend(new_generated_requests)  # Add new requests into unfinished request dict
+            new_generated_requests_dict = {i: self.gen_request() for i in range(self.R_id, self.R_id + new_generated_request_num)}  # Generate new requests
+            self.R_id += new_generated_request_num  # Request id update
+            self.R_active_dict.update(new_generated_requests_dict)  # Add new requests into active request dict
+            self.R_unfinished_dict.update(new_generated_requests_dict)  # Add new requests into unfinished request dict
 
 
 if __name__ == '__main__':
