@@ -1,6 +1,6 @@
-import sys
-from random import randint
+import time
 
+from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import (
     QApplication,
     QLabel,
@@ -10,56 +10,50 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-
-class AnotherWindow(QWidget):
-    """
-    This "window" is a QWidget. If it has no parent,
-    it will appear as a free-floating window.
-    """
-
-    def __init__(self):
-        super().__init__()
-        layout = QVBoxLayout()
-        self.label = QLabel("Another Window % d" % randint(0, 100))
-        layout.addWidget(self.label)
-        self.setLayout(layout)
-
-
 class MainWindow(QMainWindow):
-    def __init__(self):
-        super().__init__()
-        self.window1 = AnotherWindow()
-        self.window2 = AnotherWindow()
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.counter = 0
 
-        l = QVBoxLayout()
-        button1 = QPushButton("Push for Window 1")
-        button1.clicked.connect(self.toggle_window1)
-        l.addWidget(button1)
+        layout = QVBoxLayout()
 
-        button2 = QPushButton("Push for Window 2")
-        button2.clicked.connect(self.toggle_window2)
-        l.addWidget(button2)
+        self.label = QLabel("Start")
+        button = QPushButton("DANGER!")
+        button.pressed.connect(self.oh_no)
+
+        c = QPushButton("?")
+        c.pressed.connect(self.change_message)
+
+        layout.addWidget(self.label)
+        layout.addWidget(button)
+        layout.addWidget(c)
 
         w = QWidget()
-        w.setLayout(l)
+        w.setLayout(layout)
         self.setCentralWidget(w)
 
-    def toggle_window1(self, checked):
-        if self.window1.isVisible():
-            self.window1.hide()
+        self.show()
 
-        else:
-            self.window1.show()
+        self.timer = QTimer()
+        self.timer.setInterval(1000)
+        self.timer.timeout.connect(self.recurring_timer)
+        self.timer.start()
 
-    def toggle_window2(self, checked):
-        if self.window2.isVisible():
-            self.window2.hide()
+    def change_message(self):
+        self.message = "OH NO"
 
-        else:
-            self.window2.show()
+    def oh_no(self):
+        self.message = "Pressed"
 
+        for n in range(100):
+            time.sleep(0.1)
+            self.label.setText(self.message)
+            QApplication.processEvents()
 
-app = QApplication(sys.argv)
-w = MainWindow()
-w.show()
+    def recurring_timer(self):
+        self.counter += 1
+        self.label.setText(f"Counter: {self.counter}")
+
+app = QApplication([])
+window = MainWindow()
 app.exec()
