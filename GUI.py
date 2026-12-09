@@ -1,44 +1,37 @@
-from PyQt6.QtCore import QSize
-from PyQt6.QtWidgets import QApplication, QMainWindow, QPushButton, QLabel, QLineEdit, QVBoxLayout, QWidget
-
 import sys
-from random import choice
 
+from PyQt6.QtCore import Qt, QSize
+from PyQt6.QtGui import QPixmap, QFont
+from PyQt6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QDial,
+    QDoubleSpinBox,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QMainWindow,
+    QSlider,
+    QSpinBox, QWidget,
+)
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-
         self.setWindowTitle("My App")
+        self.setMinimumSize(QSize(800, 600))
 
-        # self.setMouseTracking(True)
+        widget = QLabel("Hello World")
+        font = widget.font()
+        font.setPointSize(30)
+        widget.setFont(font)
 
-        self.setMinimumSize(QSize(400, 300))
+        widget.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self.label = QLabel("Click Me!")
-        # self.label.setMouseTracking(True)
-
-        self.setCentralWidget(self.label)
-
-    def mouseMoveEvent(self, e):
-        self.label.setText("mouseMoveEvent")
-
-    def mousePressEvent(self, e):
-        self.label.setText("mousePressEvent")
-
-    def mouseReleaseEvent(self, e):
-        self.label.setText("mouseReleaseEvent")
-
-    def mouseDoubleClickEvent(self, e):
-        self.label.setText("mouseDoubleClickEvent")
-
-
-
-
+        self.setCentralWidget(widget)
 
 app = QApplication(sys.argv)
-
-window = MainWindow()
-window.show()
-
+w = MainWindow()
+w.show()
 app.exec()
