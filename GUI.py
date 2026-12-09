@@ -1,37 +1,71 @@
-import sys
-
-from PyQt6.QtCore import Qt, QSize
-from PyQt6.QtGui import QPixmap, QFont
+from PyQt6.QtCore import QSize, Qt
+from PyQt6.QtGui import QAction, QIcon, QKeySequence
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
-    QComboBox,
-    QDial,
-    QDoubleSpinBox,
     QLabel,
-    QLineEdit,
-    QListWidget,
     QMainWindow,
-    QSlider,
-    QSpinBox, QWidget,
+    QStatusBar,
+    QToolBar,
 )
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("My App")
-        self.setMinimumSize(QSize(800, 600))
 
-        widget = QLabel("Hello World")
-        font = widget.font()
-        font.setPointSize(30)
-        widget.setFont(font)
+        label = QLabel("Hello!")
 
-        widget.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        # The `Qt` namespace has a lot of attributes to customize
+        # widgets. See: http://doc.qt.io/qt-6/qt.html
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self.setCentralWidget(widget)
+        # Set the central widget of the Window. Widget will expand
+        # to take up all the space in the window by default.
+        self.setCentralWidget(label)
 
-app = QApplication(sys.argv)
-w = MainWindow()
-w.show()
+        toolbar = QToolBar("My main toolbar")
+        toolbar.setIconSize(QSize(16, 16))
+        self.addToolBar(toolbar)
+
+        button_action = QAction("&Your button", self)
+        button_action.setStatusTip("This is your button")
+        button_action.triggered.connect(self.toolbar_button_clicked)
+        button_action.setCheckable(True)
+        # You can enter keyboard shortcuts using key names (e.g. Ctrl+p)
+        # Qt.namespace identifiers (e.g. Qt.CTRL + Qt.Key_P)
+        # or system agnostic identifiers (e.g. QKeySequence.Print)
+        button_action.setShortcut(QKeySequence("Ctrl+p"))
+        toolbar.addAction(button_action)
+
+        toolbar.addSeparator()
+
+        button_action2 = QAction("Your &button2", self)
+        button_action2.setStatusTip("This is your button2")
+        button_action2.triggered.connect(self.toolbar_button_clicked)
+        button_action2.setCheckable(True)
+        toolbar.addAction(button_action2)
+
+        toolbar.addWidget(QLabel("Hello"))
+        toolbar.addWidget(QCheckBox())
+
+        self.setStatusBar(QStatusBar(self))
+
+        menu = self.menuBar()
+
+        file_menu = menu.addMenu("&File")
+        file_menu.addAction(button_action)
+
+        file_menu.addSeparator()
+
+        file_submenu = file_menu.addMenu("Submenu")
+
+        file_submenu.addAction(button_action2)
+
+    def toolbar_button_clicked(self, s):
+        print("click", s)
+
+app = QApplication([])
+window = MainWindow()
+window.show()
 app.exec()
