@@ -54,7 +54,7 @@ class Env:
         self.D_list = []
 
         self.U_num = uav_num
-        self.U_model = [(0.2, 30), (0.4, 25), (0.6, 20)] if uav_model is None else uav_model  # Default models
+        self.U_model = [(0.2, 30.), (0.4, 25.), (0.6, 20.)] if uav_model is None else uav_model  # Default models
         self.U_max_speed = float(max(a for a, b in self.U_model))
         self.U_min_speed = float(min(a for a, b in self.U_model))
         self.U_model_num = len(self.U_model)
@@ -180,32 +180,44 @@ class Env:
 
         # Update UAVs status based on Action list
         for uav, (dest_x, dest_y, dest_type, req_id) in zip(self.U_list, A_list):
+            expected_energy_consumed = max(0., self.rng.normal(loc=1.0, scale=0.1))  # The probabilistic energy consumption if needed
             if dest_type == 0:  # If told to stay
                 if not uav.at_depot:  # If told to stay in the air
                     # (uav.x, uav.y): Coordination remains unchanged
-                    uav.energy -= 1  # Energy consumed
-                    # uav.hooked_request: hooked request remains unchanged
-                    # uav.at_depot: At-depot state remains unchanged
+                    if uav.energy >= expected_energy_consumed:  # If remaining energy is sufficient
+                        uav.energy -= expected_energy_consumed  # Consume the quantity
+                        # uav.hooked_request: hooked request remains unchanged
+                        # uav.at_depot: At-depot state remains unchanged (though must be False)
+                    else:   # If remaining energy is depleted
+                        ##############
+                        # Reward? Done?
+                        pass
+                        ##############
+                        #   (uav.x, uav.y): Coordination remains unchanged
+                        uav.energy = 0. # Set energy to the minimum
+                        #   uav.hooked_request: Hooked request remains unchanged
+                        #   uav.at_depot: At-depot state remains unchanged (though must be False)
+
 
                 else:  # If told to stay at some depot
                     #   (uav.x, uav.y): Coordination remains unchanged
                     #   uav.energy:  Energy remains unchanged
                     #   uav.hooked_request: Hooked request remains unchanged
-                    #   uav.at_depot: At-depot state remains unchanged
+                    #   uav.at_depot: At-depot state remains unchanged (though must be True)
                     pass
 
             else:  # If assigned a destination
-                if uav.energy <= 0:  # If UAV energy depleted
+                if uav.energy < expected_energy_consumed:  # If UAV energy depleted
                     ##############
                     # Reward? Done?
                     pass
                     ##############
-                    #   (uav.x, uav.y): Coordination remains unchanged
-                    #   uav.energy: Energy remains unchanged
+                    #   (uav.x, uav.y): ?
+                    uav.energy = 0. # Set energy to the minimum
                     #   uav.hooked_request: Hooked request remains unchanged
                     #   uav.at_depot: At-depot state remains unchanged (though must be False)
                 else:  # If UAV still has energy
-                    uav.energy -= 1  # Energy consumed
+                    uav.energy -= expected_energy_consumed  # Energy consumed
 
                     # Calculate distance to the destination
                     dx, dy = dest_x - uav.x, dest_y - uav.y
