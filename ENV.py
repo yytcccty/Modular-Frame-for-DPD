@@ -3,11 +3,11 @@ import numpy as np
 
 
 class UAV:
-    def __init__(self, init_cord, uav_type):
+    def __init__(self, init_cord: tuple[float, float], uav_type: list[tuple[float, float]]):
         """
-
+        UAV parameter initialization
         :param init_cord: Initial coordinates of UAV (at some depot) expressed as (x,y)
-        :param uav_type: UAV model expressed as (velocity, energy_lim)
+        :param uav_type: UAV model list (velocity, energy_lim)
         """
         self.x_init = init_cord[0]  # UAV initial x-coordinate
         self.y_init = init_cord[1]  # UAV initial y-coordinate
@@ -24,8 +24,7 @@ class UAV:
 
     def reset(self):
         """
-        Reset the UAV
-        :return:
+        Reset the UAV status
         """
         self.x = self.x_init  # UAV x-coordinate reset
         self.y = self.y_init  # UAV y-coordinate reset
@@ -35,8 +34,8 @@ class UAV:
 
 
 class Env:
-    def __init__(self, boundary_width=10., boundary_height=10., depot_num=5, uav_num=50, uav_model=None, car_num=3,
-                 seed=42, request_density=10, ):
+    def __init__(self, boundary_width: float = 10., boundary_height: float = 10., depot_num: int = 5, uav_num: int = 50,
+                 uav_model=None, car_num: int = 3, seed: int = 42, request_density: int = 10, ):
         """
         Environment initialization. A rectangle area.
         :param boundary_width: X coordinate range in [0., boundary_width]
@@ -106,11 +105,19 @@ class Env:
         # Reward shaping parameters
         pass
 
-    def gen_request(self):
-        """
-        Generate one new request
-        :return: a request dict {"pk_x": float, "pk_y": float, "pk_start": int, "pk_ddl": int,
-               "de_x": float, "de_y": float, "de_start": int, "de_ddl": int}
+    def gen_request(self) -> dict:
+        """Generate one new request
+
+        Returns:
+            Key-value
+
+            ("pk_x" -> pickup x coordinate) ("pk_y" -> pickup y coordinate)
+
+            ("pk_start" -> pickup time window start) ("pk_y" -> pickup time window end)
+
+            ("de_x" -> delivery x coordinate) ("de_y" -> delivery y coordinate)
+
+            ("de_start" -> delivery time window start) ("de_y" -> delivery time window end)
         """
         pk_cord = (self.rng.uniform(0.0, self.B), self.rng.uniform(0.0, self.H))  # Pickup point location
         de_cord = (self.rng.uniform(0.0, self.B), self.rng.uniform(0.0, self.H))  # Delivery point location
@@ -133,7 +140,7 @@ class Env:
 
         return tmp
 
-    def get_state(self):
+    def get_state(self) -> tuple[int, list[tuple[float, float]], list[UAV], dict[int, dict[str, float | int]]]:
         """
         Get the current environment State
         :return: (current time step, depot info, UAV info, active request info)
@@ -155,9 +162,9 @@ class Env:
 
         return self.get_state()
 
-    def step(self, A_list):
+    def step(self, A_list: list[tuple[float, float, int, int]]):
         """
-        Maintain State based on Actions
+        Maintain environment State based on agent Action
         :param A_list: A_list[i]=(x,y,type,id), the i-th UAV action, "(x,y)" is the destination coordination, "type" is the destination type, (0: stay unmoved, 1:depot, 2: pickup node, 3: delivery node), "id" is the key in request dict if "type" is 2 or 3
         :return: rewards, next state
         """
