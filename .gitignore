@@ -2,3 +2,5 @@
 .idea
 # ignore tmp.py file
 /tmp.py
+# ignore GUI.spec file
+/GUI.spec
