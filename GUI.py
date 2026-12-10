@@ -1,59 +1,91 @@
-import time
+from PyQt6.QtWidgets import (QApplication, QMainWindow, QPushButton, QPlainTextEdit,
+                             QVBoxLayout, QWidget, QProgressBar)
+from PyQt6.QtCore import QProcess
+import sys
+import re
 
-from PyQt6.QtCore import QTimer
-from PyQt6.QtWidgets import (
-    QApplication,
-    QLabel,
-    QMainWindow,
-    QPushButton,
-    QVBoxLayout,
-    QWidget,
-)
+progress_re = re.compile(r"Total complete: (\d+)%")
+
+
+def simple_percent_parser(output):
+    """
+    Matches lines using the progress_re regex,
+    returning a single integer for the % progress.
+    """
+    m = progress_re.search(output)
+    if m:
+        pc_complete = m.group(1)
+        return int(pc_complete)
+
 
 class MainWindow(QMainWindow):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.counter = 0
 
-        layout = QVBoxLayout()
+    def __init__(self):
+        super().__init__()
 
-        self.label = QLabel("Start")
-        button = QPushButton("DANGER!")
-        button.pressed.connect(self.oh_no)
+        self.p = None
 
-        c = QPushButton("?")
-        c.pressed.connect(self.change_message)
+        self.btn = QPushButton("Execute")
+        self.btn.pressed.connect(self.start_process)
+        self.text = QPlainTextEdit()
+        self.text.setReadOnly(True)
 
-        layout.addWidget(self.label)
-        layout.addWidget(button)
-        layout.addWidget(c)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 100)
+
+        l = QVBoxLayout()
+        l.addWidget(self.btn)
+        l.addWidget(self.progress)
+        l.addWidget(self.text)
 
         w = QWidget()
-        w.setLayout(layout)
+        w.setLayout(l)
+
         self.setCentralWidget(w)
 
-        self.show()
+    def message(self, s):
+        self.text.appendPlainText(s)
 
-        self.timer = QTimer()
-        self.timer.setInterval(1000)
-        self.timer.timeout.connect(self.recurring_timer)
-        self.timer.start()
+    def start_process(self):
+        if self.p is None:  # No process running.
+            self.message("Executing process")
+            self.p = QProcess()  # Keep a reference to the QProcess (e.g. on self) while it's running.
+            self.p.readyReadStandardOutput.connect(self.handle_stdout)
+            self.p.readyReadStandardError.connect(self.handle_stderr)
+            self.p.stateChanged.connect(self.handle_state)
+            self.p.finished.connect(self.process_finished)  # Clean up once complete.
+            self.p.start("python", ['tmp.py'])
 
-    def change_message(self):
-        self.message = "OH NO"
+    def handle_stderr(self):
+        data = self.p.readAllStandardError()
+        stderr = bytes(data).decode("utf8")
+        progress = simple_percent_parser(stderr)
+        if progress:
+            self.progress.setValue(progress)
+        self.message(stderr)
 
-    def oh_no(self):
-        self.message = "Pressed"
+    def handle_stdout(self):
+        data = self.p.readAllStandardOutput()
+        stdout = bytes(data).decode("utf8")
+        self.message(stdout)
 
-        for n in range(100):
-            time.sleep(0.1)
-            self.label.setText(self.message)
-            QApplication.processEvents()
+    def handle_state(self, state):
+        states = {
+            QProcess.ProcessState.NotRunning: 'Not running',
+            QProcess.ProcessState.Starting: 'Starting',
+            QProcess.ProcessState.Running: 'Running',
+        }
+        state_name = states[state]
+        self.message(f"State changed: {state_name}")
 
-    def recurring_timer(self):
-        self.counter += 1
-        self.label.setText(f"Counter: {self.counter}")
+    def process_finished(self):
+        self.message("Process finished.")
+        self.p = None
 
-app = QApplication([])
-window = MainWindow()
+
+app = QApplication(sys.argv)
+
+w = MainWindow()
+w.show()
+
 app.exec()
