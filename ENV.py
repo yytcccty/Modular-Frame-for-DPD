@@ -1,5 +1,6 @@
 import math
 import numpy as np
+from multiprocessing import Process, Queue
 
 
 class UAV:
@@ -328,6 +329,33 @@ def get_obs(t, D_list, U_list, R_active_dict) -> list:
         ################
         pass
     return obs_list
+
+
+def idiot_take_action(state):
+    A_list = [(0., 0., 0, 0)] * len(state[2])  # All UAVs stay
+    return A_list
+
+
+def DPD_Env_process(cmd_queue: Queue, data_queue: Queue):
+    env_worker = None
+    while True:
+        received = cmd_queue.get()
+        if received == "start":
+            env_worker = Env()
+            s = env_worker.reset()
+            data_queue.put(("Initialized", s))
+        elif received == "step":
+            if env_worker is not None:
+                a = idiot_take_action(env_worker.state)
+                r, s = env_worker.step(a)
+                data_queue.put(("Stepped", (r, s)))
+            else:
+                data_queue.put(("Error", "Uninitialized Env Worker"))
+        elif received == "end":
+            env_worker = None
+            data_queue.put(("End", "Environment Ended"))
+        elif received == "Quit":
+            break
 
 
 if __name__ == '__main__':
