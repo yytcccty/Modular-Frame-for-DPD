@@ -140,7 +140,8 @@ class Env:
 
         return tmp
 
-    def get_state(self) -> tuple[int, list[tuple[float, float]], list[UAV], dict[int, dict[str, float | int]]]:
+    @property
+    def state(self) -> tuple[int, list[tuple[float, float]], list[UAV], dict[int, dict[str, float | int]]]:
         """
         Get the current environment State
         :return: (current time step, depot info, UAV info, active request info)
@@ -160,9 +161,9 @@ class Env:
         self.R_id = self.R_init_num  # Reset request id
         self.t = 0  # Reset time step
 
-        return self.get_state()
+        return self.state
 
-    def step(self, A_list: list[tuple[float, float, int, int]]):
+    def step(self, A_list: list):
         """
         Maintain environment State based on agent Action
         :param A_list: A_list[i]=(x,y,type,id), the i-th UAV action, "(x,y)" is the destination coordination, "type" is the destination type, (0: stay unmoved, 1:depot, 2: pickup node, 3: delivery node), "id" is the key in request dict if "type" is 2 or 3
@@ -180,7 +181,8 @@ class Env:
 
         # Update UAVs status based on Action list
         for uav, (dest_x, dest_y, dest_type, req_id) in zip(self.U_list, A_list):
-            expected_energy_consumed = max(0., self.rng.normal(loc=1.0, scale=0.1))  # The probabilistic energy consumption if needed
+            expected_energy_consumed = (
+                max(0., self.rng.normal(loc=1.0, scale=0.1)))  # The probabilistic energy consumption if needed
             if dest_type == 0:  # If told to stay
                 if not uav.at_depot:  # If told to stay in the air
                     # (uav.x, uav.y): Coordination remains unchanged
@@ -188,16 +190,15 @@ class Env:
                         uav.energy -= expected_energy_consumed  # Consume the quantity
                         # uav.hooked_request: hooked request remains unchanged
                         # uav.at_depot: At-depot state remains unchanged (though must be False)
-                    else:   # If remaining energy is depleted
+                    else:  # If remaining energy is depleted
                         ##############
                         # Reward? Done?
                         pass
                         ##############
                         #   (uav.x, uav.y): Coordination remains unchanged
-                        uav.energy = 0. # Set energy to the minimum
+                        uav.energy = 0.  # Set energy to the minimum
                         #   uav.hooked_request: Hooked request remains unchanged
                         #   uav.at_depot: At-depot state remains unchanged (though must be False)
-
 
                 else:  # If told to stay at some depot
                     #   (uav.x, uav.y): Coordination remains unchanged
@@ -213,7 +214,7 @@ class Env:
                     pass
                     ##############
                     #   (uav.x, uav.y): ?
-                    uav.energy = 0. # Set energy to the minimum
+                    uav.energy = 0.  # Set energy to the minimum
                     #   uav.hooked_request: Hooked request remains unchanged
                     #   uav.at_depot: At-depot state remains unchanged (though must be False)
                 else:  # If UAV still has energy
@@ -304,7 +305,29 @@ class Env:
             self.R_active_dict.update(new_generated_requests_dict)  # Add new requests into active request dict
             self.R_unfinished_dict.update(new_generated_requests_dict)  # Add new requests into unfinished request dict
 
-        return reward, self.get_state()
+        return reward, self.state
+
+
+def get_obs(t, D_list, U_list, R_active_dict) -> list:
+    """
+    Given the environment State, return the observation of each agent
+    Args:
+        t: Time step
+        D_list: Depot list
+        U_list: UAV list
+        R_active_dict: Active request dict
+
+    Returns:
+        A list, list[i] stores i-th agent observation
+
+    """
+    obs_list = []
+    for uav in U_list:
+        ################
+        #   Waiting construction
+        ################
+        pass
+    return obs_list
 
 
 if __name__ == '__main__':
