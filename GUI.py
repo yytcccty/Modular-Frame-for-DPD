@@ -1,8 +1,8 @@
 from PyQt6.QtWidgets import QMainWindow, QApplication, QVBoxLayout, QHBoxLayout, QWidget, QPushButton, QTextEdit, \
-    QStatusBar
+    QStatusBar, QDoubleSpinBox, QSpinBox, QLabel
 from PyQt6.QtCore import QThread, pyqtSignal, QObject
 import pyqtgraph as pg
-from multiprocessing import Process, Queue
+from multiprocessing import Process, Queue, freeze_support
 from ENV import DPD_Env_process
 
 
@@ -40,6 +40,58 @@ class Window(QMainWindow):
 
         ML_l = QVBoxLayout()
         ML_r = QVBoxLayout()
+        ML_r_u = QVBoxLayout()
+        ML_r_u_u = QHBoxLayout()
+        ML_r_u_d = QHBoxLayout()
+        ML_r_u.addLayout(ML_r_u_u)
+        ML_r_u.addLayout(ML_r_u_d)
+
+        self.input_bound_w = QDoubleSpinBox()
+        self.input_bound_w.setRange(1, 1e6)
+        self.input_bound_w.setSingleStep(0.50)
+        self.input_bound_w.setDecimals(2)
+        self.input_bound_w.setValue(10)
+
+        self.input_bound_h = QDoubleSpinBox()
+        self.input_bound_h.setRange(1, 1e6)
+        self.input_bound_h.setSingleStep(0.50)
+        self.input_bound_h.setDecimals(2)
+        self.input_bound_h.setValue(10)
+
+        self.input_seed = QSpinBox()
+        self.input_seed.setRange(0, 10**9)
+        self.input_seed.setSingleStep(1)
+        self.input_seed.setValue(42)
+
+        ML_r_u_u.addWidget(QLabel("Map Width:"))
+        ML_r_u_u.addWidget(self.input_bound_w)
+        ML_r_u_u.addWidget(QLabel("Map Height:"))
+        ML_r_u_u.addWidget(self.input_bound_h)
+        ML_r_u_u.addWidget(QLabel("Random Seed:"))
+        ML_r_u_u.addWidget(self.input_seed)
+
+        self.input_D_num = QSpinBox()
+        self.input_D_num.setRange(1, 10**6)
+        self.input_D_num.setSingleStep(1)
+        self.input_D_num.setValue(5)
+
+        self.input_U_num = QSpinBox()
+        self.input_U_num.setRange(1, 10**6)
+        self.input_U_num.setSingleStep(1)
+        self.input_U_num.setValue(50)
+
+        self.input_R_density = QSpinBox()
+        self.input_R_density.setRange(0, 1000)
+        self.input_R_density.setSingleStep(1)
+        self.input_R_density.setValue(10)
+
+        ML_r_u_d.addWidget(QLabel("Depot Number:"))
+        ML_r_u_d.addWidget(self.input_D_num)
+        ML_r_u_d.addWidget(QLabel("UAV Number:"))
+        ML_r_u_d.addWidget(self.input_U_num)
+        ML_r_u_d.addWidget(QLabel("Request Density:"))
+        ML_r_u_d.addWidget(self.input_R_density)
+
         MainLayout.addLayout(ML_l)
         MainLayout.addLayout(ML_r)
 
@@ -53,7 +105,8 @@ class Window(QMainWindow):
         self.button_start.setEnabled(True)
         self.button_start.setFlat(True)
         self.button_start.setStatusTip("Start Operating")
-        self.button_start.clicked.connect(self.start_button_clicked)
+        self.button_start.clicked.connect(self.core_button_clicked)
+        self.button_start.clicked.connect(lambda : self.cmd_queue.put("start"))
 
         self.button_step = QPushButton("Step")
         self.button_step.setEnabled(False)
@@ -68,8 +121,10 @@ class Window(QMainWindow):
         self.button_end.setEnabled(False)
         self.button_start.setFlat(True)
         self.button_end.setStatusTip("End Operating")
-        self.button_end.clicked.connect(self.end_button_clicked)
+        self.button_end.clicked.connect(self.core_button_clicked)
+        self.button_end.clicked.connect(lambda : self.cmd_queue.put("end"))
 
+        ML_r.addLayout(ML_r_u)
         ML_r.addWidget(self.button_start)
         ML_r.addWidget(self.button_step)
         ML_r.addWidget(self.log)
@@ -96,21 +151,21 @@ class Window(QMainWindow):
         elif desc == "End":
             self.log.append(detail)
 
-    def start_button_clicked(self):
-        self.button_start.setEnabled(False)
-        self.button_step.setEnabled(True)
-        self.button_end.setEnabled(True)
-        self.cmd_queue.put("start")
+    def core_button_clicked(self):
+        self.button_start.setEnabled(not self.button_start.isEnabled())
+        self.button_step.setEnabled(not self.button_step.isEnabled())
+        self.button_end.setEnabled(not self.button_end.isEnabled())
+        self.input_bound_w.setReadOnly(not self.input_bound_w.isReadOnly())
+        self.input_bound_h.setReadOnly(not self.input_bound_h.isReadOnly())
+        self.input_seed.setReadOnly(not self.input_seed.isReadOnly())
+        self.input_D_num.setReadOnly(not self.input_D_num.isReadOnly())
+        self.input_U_num.setReadOnly(not self.input_U_num.isReadOnly())
+        self.input_R_density.setReadOnly(not self.input_R_density.isReadOnly())
 
     def step_button_clicked(self):
         print("Step button clicked")
         self.cmd_queue.put("step")
 
-    def end_button_clicked(self):
-        self.button_start.setEnabled(True)
-        self.button_step.setEnabled(False)
-        self.button_end.setEnabled(False)
-        self.cmd_queue.put("end")
 
     def closeEvent(self, event):
         self.cmd_queue.put("end")
@@ -121,6 +176,7 @@ class Window(QMainWindow):
 
 
 if __name__ == '__main__':
+    freeze_support()
     app = QApplication([])
     w = Window()
     w.show()
