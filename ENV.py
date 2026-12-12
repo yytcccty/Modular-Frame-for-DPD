@@ -20,7 +20,7 @@ class UAV:
         self.energy_lim = uav_type[1]  # UAV energy capacity (expressed as total capable flight time)
         self.energy = self.energy_lim  # UAV current energy level (expressed as remaining capable flight time)
 
-        self.hooked_request = None  # The request that UAV has served its pickup point (None: not hooked; int: request id)
+        self.hooked_request = None  # The request that UAV has served its pickup point (None: not hooked; (x,y) delivery point coordinate)
         self.at_depot = True  # "True" if UAV is currently at some depot, "False" otherwise
 
     def reset(self):
@@ -36,7 +36,7 @@ class UAV:
 
 class Env:
     def __init__(self, boundary_width: float = 10., boundary_height: float = 10., depot_num: int = 5, uav_num: int = 50,
-                 uav_model=None, car_num: int = 3, seed: int = 42, request_density: int = 10, ):
+                 uav_model=None, car_num: int = 3, seed: int = 7513, request_density: int = 10, ):
         """
         Environment initialization. A rectangle area.
         :param boundary_width: X coordinate range in [0., boundary_width]
@@ -243,7 +243,7 @@ class Env:
                             uav.at_depot = False  # At-depot state turns to "False"
                             if self.R_active_dict[req_id]["pk_start"] <= self.t <= self.R_active_dict[req_id][
                                 "pk_ddl"]:  # If the pickup time window is respected
-                                uav.hooked_request = req_id  # Hook the corresponding request by its id
+                                uav.hooked_request = (self.R_active_dict[req_id]["de_x"],self.R_active_dict[req_id]["de_y"])  # Hook the corresponding request by its id
                                 hooked_request_id_set.add(req_id)  # Record the hooked request id
                             elif self.t < self.R_active_dict[req_id][
                                 "pk_start"]:  # If arrive the pickup point too early

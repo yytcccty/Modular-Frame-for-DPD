@@ -39,12 +39,17 @@ class Window(QMainWindow):
         self.setWindowTitle("ModularDPD")
 
         ML_l = QVBoxLayout()
+        ML_l_d = QHBoxLayout()
+        ML_l_d_r = QVBoxLayout()
         ML_r = QVBoxLayout()
         ML_r_u = QVBoxLayout()
         ML_r_u_u = QHBoxLayout()
         ML_r_u_d = QHBoxLayout()
         ML_r_u.addLayout(ML_r_u_u)
         ML_r_u.addLayout(ML_r_u_d)
+        self.D_list = None
+        self.U_list = None
+        self.R_dict = None
 
         self.input_bound_w = QDoubleSpinBox()
         self.input_bound_w.setRange(1, 1e6)
@@ -59,9 +64,9 @@ class Window(QMainWindow):
         self.input_bound_h.setValue(10)
 
         self.input_seed = QSpinBox()
-        self.input_seed.setRange(0, 10**9)
+        self.input_seed.setRange(0, 10 ** 9)
         self.input_seed.setSingleStep(1)
-        self.input_seed.setValue(42)
+        self.input_seed.setValue(7513)
 
         ML_r_u_u.addWidget(QLabel("Map Width:"))
         ML_r_u_u.addWidget(self.input_bound_w)
@@ -71,12 +76,12 @@ class Window(QMainWindow):
         ML_r_u_u.addWidget(self.input_seed)
 
         self.input_D_num = QSpinBox()
-        self.input_D_num.setRange(1, 10**6)
+        self.input_D_num.setRange(1, 10 ** 6)
         self.input_D_num.setSingleStep(1)
         self.input_D_num.setValue(5)
 
         self.input_U_num = QSpinBox()
-        self.input_U_num.setRange(1, 10**6)
+        self.input_U_num.setRange(1, 10 ** 6)
         self.input_U_num.setSingleStep(1)
         self.input_U_num.setValue(50)
 
@@ -100,28 +105,49 @@ class Window(QMainWindow):
 
         self.plot_graph = pg.GraphicsLayoutWidget(show=True)
         self.plot_graph.setBackground("w")
-        ML_l.addWidget(self.plot_graph)
 
-        self.scatter = self.plot_graph.addPlot()
-        self.scatter_D = pg.ScatterPlotItem(size=10, pen=pg.mkPen(color="#EE7332"), brush=pg.mkBrush("#FFD193"))
-        self.scatter_U = pg.ScatterPlotItem(size=15, pen=pg.mkPen(color="b"))
-        self.scatter_R = pg.ScatterPlotItem(size=10, pen=pg.mkPen(color="y"))
-        self.scatter.addItem(self.scatter_D)
-        self.scatter.addItem(self.scatter_U)
-        self.scatter.addItem(self.scatter_R)
+        self.visual_U_id = QSpinBox()
+        self.visual_U_id.setSingleStep(1)
+        self.visual_U_id.setValue(0)
+        self.visual_U_id.setReadOnly(True)
+        self.visual_U_button_enter = QPushButton("Enter")
+        self.visual_U_button_enter.setEnabled(False)
+        self.visual_U_button_enter.clicked.connect(self.enter_button_clicked)
+        self.visual_U_button_quit = QPushButton("Quit")
+        self.visual_U_button_quit.setEnabled(False)
+        self.visual_U_button_quit.clicked.connect(self.quit_button_clicked)
+        ML_l_d_r.addWidget(self.visual_U_button_enter)
+        ML_l_d_r.addWidget(self.visual_U_button_quit)
+        ML_l_d.addWidget(QLabel("UAV view index (start from 0):"))
+        ML_l_d.addWidget(self.visual_U_id)
+        ML_l_d.addLayout(ML_l_d_r)
+
+        ML_l.addWidget(self.plot_graph)
+        ML_l.addLayout(ML_l_d)
+
+        self.canvas = self.plot_graph.addPlot()
+        self.scatter_D = pg.ScatterPlotItem(size=15, pen=pg.mkPen(color="#EE7332"))
+        self.scatter_U = pg.ScatterPlotItem(size=10, pen=pg.mkPen(color="b"))
+        self.line_unhooked = pg.PlotDataItem()
+        self.line_hooked = pg.PlotDataItem()
+        self.line_focused = pg.PlotDataItem()
+        self.canvas.addItem(self.scatter_D)
+        self.canvas.addItem(self.scatter_U)
+        self.canvas.addItem(self.line_unhooked)
+        self.canvas.addItem(self.line_hooked)
+        self.canvas.addItem(self.line_focused)
 
         self.button_start = QPushButton("Start")
         self.button_start.setEnabled(True)
         self.button_start.setFlat(True)
         self.button_start.setStatusTip("Start Operating")
-        self.button_start.clicked.connect(self.core_button_clicked)
-        self.button_start.clicked.connect(lambda : self.cmd_queue.put(("start", self.get_init_input())))
+        self.button_start.clicked.connect(self.start_button_clicked)
 
         self.button_step = QPushButton("Step")
         self.button_step.setEnabled(False)
         self.button_step.setFlat(True)
         self.button_step.setStatusTip("Execute one time step")
-        self.button_step.clicked.connect(self.step_button_clicked)
+        self.button_step.clicked.connect(self.step_button_clicked, )
 
         self.log = QTextEdit()
         self.log.setReadOnly(True)
@@ -130,8 +156,7 @@ class Window(QMainWindow):
         self.button_end.setEnabled(False)
         self.button_start.setFlat(True)
         self.button_end.setStatusTip("End Operating")
-        self.button_end.clicked.connect(self.core_button_clicked)
-        self.button_end.clicked.connect(lambda : self.cmd_queue.put(("end", "NULL")))
+        self.button_end.clicked.connect(self.end_button_clicked)
 
         ML_r.addLayout(ML_r_u)
         ML_r.addWidget(self.button_start)
@@ -160,18 +185,44 @@ class Window(QMainWindow):
         }
         return tmp_dict
 
+    def plot_U_R(self):
+        self.scatter_U.setData(pos=[(uav.x, uav.y) for uav in self.U_list if uav.hooked_request is None],
+                               brush=pg.mkBrush("#91D9FF"))
+        tmp_num = sum(1 for uav in self.U_list if uav.hooked_request is not None)
+        self.line_hooked.setData(x=[e for uav in self.U_list if uav.hooked_request is not None for e in
+                                    (uav.x, uav.hooked_request[0])],
+                                 y=[e for uav in self.U_list if uav.hooked_request is not None for e in
+                                    (uav.y, uav.hooked_request[1])],
+                                 connect='pairs',
+                                 pen=pg.mkPen('#0000FF', style=pg.QtCore.Qt.PenStyle.DashLine),
+                                 symbol=['o', 's'] * tmp_num,
+                                 symbolPen="#0000FF",
+                                 symbolSize=[10, 7] * tmp_num,
+                                 symbolBrush=['#91D9FF', '#F27635'] * tmp_num,
+                                 )
+        self.line_unhooked.setData(x=[e for v in self.R_dict.values() for e in (v["pk_x"], v["de_x"])],
+                                   y=[e for v in self.R_dict.values() for e in (v["pk_y"], v["de_y"])],
+                                   connect='pairs',
+                                   pen=pg.mkPen('#C0A99A', style=pg.QtCore.Qt.PenStyle.DashLine),
+                                   symbol='s',
+                                   symbolSize=7,
+                                   symbolBrush=['#FFBC7E', '#F27635'] * len(self.R_dict),
+                                   )
+
     def data_received(self, item):
         desc, detail = item
         if desc == "Initialized":
-            t, D_list, U_list, R_dict = detail
-            self.scatter_D.setData(pos=D_list)
-            brushes_U = [pg.mkBrush("#91D9FF") if uav.hooked_request is None else pg.mkBrush("b") for uav in U_list]
-            self.scatter_U.setData(pos=[(uav.x, uav.y) for uav in U_list], brush=brushes_U)
-
-            self.scatter_R.setData(pos=[(v["pk_x"],v["pk_y"])] for k,v in R_dict.items())
+            t, self.D_list, self.U_list, self.R_dict = detail
+            self.scatter_D.setData(pos=self.D_list, brush=pg.mkBrush("#7B4CB1"))
+            self.plot_U_R()
             self.log.append("Environment Initialized")
 
         elif desc == "Stepped":
+            reward, (t, _, self.U_list, self.R_dict) = detail
+            if self.scatter_U.opacity() >0.9:
+                self.plot_U_R()
+            else:
+                self.plot_focus(self.visual_U_id.value())
             self.log.append("Environment Stepped")
         elif desc == "Error":
             self.log.append(detail)
@@ -188,11 +239,84 @@ class Window(QMainWindow):
         self.input_D_num.setReadOnly(not self.input_D_num.isReadOnly())
         self.input_U_num.setReadOnly(not self.input_U_num.isReadOnly())
         self.input_R_density.setReadOnly(not self.input_R_density.isReadOnly())
+        self.visual_U_id.setReadOnly(not self.visual_U_id.isReadOnly())
+        self.visual_U_button_enter.setEnabled(not self.visual_U_button_enter.isEnabled())
+
+    def plot_focus(self, U_id):
+        self.scatter_U.setOpacity(0.1)
+        self.line_hooked.setAlpha(0.03, auto=False)
+        self.line_focused.setAlpha(1, auto=False)
+        self.line_unhooked.setData(x=[e for v in self.R_dict.values() for e in (v["pk_x"], v["de_x"])],
+                                   y=[e for v in self.R_dict.values() for e in (v["pk_y"], v["de_y"])],
+                                   connect='pairs',
+                                   pen=pg.mkPen('#C0A99A', style=pg.QtCore.Qt.PenStyle.DashLine),
+                                   symbol='s',
+                                   symbolSize=7,
+                                   symbolBrush=['#FFBC7E', '#F27635'] * len(self.R_dict),
+                                   )
+        if self.U_list[U_id].hooked_request is None:
+            self.line_focused.setData(
+                x=[e for d in self.D_list for e in (self.U_list[U_id].x, d[0])] + [e for v in self.R_dict.values() for e
+                                                                                   in (self.U_list[U_id].x, v["pk_x"])],
+                y=[e for d in self.D_list for e in (self.U_list[U_id].y, d[1])] + [e for v in self.R_dict.values() for e
+                                                                                   in (self.U_list[U_id].y, v["pk_y"])],
+                connect='pairs',
+                pen=pg.mkPen('b'),
+                symbol=['o'] * len(self.D_list) * 2 + ['o', 's'] * len(self.R_dict),
+                symbolSize=[10, 15] * len(self.D_list) + [10, 7] * len(self.R_dict),
+                symbolBrush=['#91D9FF', '#7B4CB1'] * len(self.D_list) + ['#91D9FF', '#FFBC7E'] * len(self.R_dict),
+                )
+            self.line_unhooked.setPen(pg.mkPen('b'))
+        else:
+            self.line_focused.setData(
+                x=[e for d in self.D_list for e in (self.U_list[U_id].x, d[0])] + [self.U_list[U_id].x,
+                                                                                   self.U_list[U_id].hooked_request[0]],
+                y=[e for d in self.D_list for e in (self.U_list[U_id].y, d[1])] + [self.U_list[U_id].y,
+                                                                                   self.U_list[U_id].hooked_request[1]],
+                connect='pairs',
+                pen=pg.mkPen('b'),
+                symbol=['o'] * len(self.D_list) * 2 + ['o', 's'],
+                symbolSize=[10, 15] * len(self.D_list) + [10, 7],
+                symbolBrush=['#91D9FF', '#7B4CB1'] * len(self.D_list) + ['#91D9FF', '#F27635'],
+            )
+
+    def start_button_clicked(self):
+        self.canvas.setXRange(0, self.input_bound_w.value())
+        self.canvas.setYRange(0, self.input_bound_h.value())
+        self.core_button_clicked(),
+
+        self.scatter_U.setOpacity(1.0)
+        self.line_hooked.setAlpha(1.0, auto=False)
+        self.line_focused.setAlpha(0, auto=False)
+
+        self.cmd_queue.put(("start", self.get_init_input())),
+        self.visual_U_id.setRange(0, self.input_U_num.value() - 1)
+        self.visual_U_id.setValue(0)
+        print("Start button clicked")
 
     def step_button_clicked(self):
-        print("Step button clicked")
         self.cmd_queue.put(("step", "NULL"))
+        print("Step button clicked")
 
+    def end_button_clicked(self):
+        self.core_button_clicked()
+        self.cmd_queue.put(("end", "NULL"))
+        self.visual_U_button_quit.setEnabled(False)
+        print("End button clicked")
+
+    def enter_button_clicked(self):
+        self.visual_U_button_quit.setEnabled(True)
+        self.plot_focus(self.visual_U_id.value())
+        print("Enter button clicked")
+
+    def quit_button_clicked(self):
+        self.visual_U_button_quit.setEnabled(False)
+        self.plot_U_R()
+
+        self.scatter_U.setOpacity(1.0)
+        self.line_hooked.setAlpha(1.0, auto=False)
+        self.line_focused.setAlpha(0, auto=False)
+        print("Quit button clicked")
 
     def closeEvent(self, event):
         self.cmd_queue.put(("end", "NULL"))
