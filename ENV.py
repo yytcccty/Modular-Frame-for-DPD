@@ -1,6 +1,6 @@
 import math
 import numpy as np
-from multiprocessing import Process, Queue
+from multiprocessing import Queue
 
 
 class UAV:
@@ -299,7 +299,7 @@ class Env:
 
         #   Generate new requests (possibly)
         if self.rng.random() > 0.5:  # Each time step has 50% probability of generating new requests
-            new_generated_request_num = self.rng.integers(1, self.R_density)  # Determine newly generated request number
+            new_generated_request_num = self.rng.integers(1, self.R_density, endpoint=True)  # Determine newly generated request number
             new_generated_requests_dict = {i: self.gen_request() for i in range(self.R_id,
                                                                                 self.R_id + new_generated_request_num)}  # Generate new requests
             self.R_id += new_generated_request_num  # Request id update

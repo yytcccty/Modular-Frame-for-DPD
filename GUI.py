@@ -98,8 +98,17 @@ class Window(QMainWindow):
         self.data_queue = Queue()
         self.cmd_queue = Queue()
 
-        self.plot_graph = pg.PlotWidget()
+        self.plot_graph = pg.GraphicsLayoutWidget(show=True)
+        self.plot_graph.setBackground("w")
         ML_l.addWidget(self.plot_graph)
+
+        self.scatter = self.plot_graph.addPlot()
+        self.scatter_D = pg.ScatterPlotItem(size=10, pen=pg.mkPen(color="#EE7332"), brush=pg.mkBrush("#FFD193"))
+        self.scatter_U = pg.ScatterPlotItem(size=15, pen=pg.mkPen(color="b"))
+        self.scatter_R = pg.ScatterPlotItem(size=10, pen=pg.mkPen(color="y"))
+        self.scatter.addItem(self.scatter_D)
+        self.scatter.addItem(self.scatter_U)
+        self.scatter.addItem(self.scatter_R)
 
         self.button_start = QPushButton("Start")
         self.button_start.setEnabled(True)
@@ -154,7 +163,14 @@ class Window(QMainWindow):
     def data_received(self, item):
         desc, detail = item
         if desc == "Initialized":
+            t, D_list, U_list, R_dict = detail
+            self.scatter_D.setData(pos=D_list)
+            brushes_U = [pg.mkBrush("#91D9FF") if uav.hooked_request is None else pg.mkBrush("b") for uav in U_list]
+            self.scatter_U.setData(pos=[(uav.x, uav.y) for uav in U_list], brush=brushes_U)
+
+            self.scatter_R.setData(pos=[(v["pk_x"],v["pk_y"])] for k,v in R_dict.items())
             self.log.append("Environment Initialized")
+
         elif desc == "Stepped":
             self.log.append("Environment Stepped")
         elif desc == "Error":
