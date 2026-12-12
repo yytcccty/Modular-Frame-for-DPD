@@ -106,7 +106,7 @@ class Window(QMainWindow):
         self.button_start.setFlat(True)
         self.button_start.setStatusTip("Start Operating")
         self.button_start.clicked.connect(self.core_button_clicked)
-        self.button_start.clicked.connect(lambda : self.cmd_queue.put("start"))
+        self.button_start.clicked.connect(lambda : self.cmd_queue.put(("start", self.get_init_input())))
 
         self.button_step = QPushButton("Step")
         self.button_step.setEnabled(False)
@@ -122,7 +122,7 @@ class Window(QMainWindow):
         self.button_start.setFlat(True)
         self.button_end.setStatusTip("End Operating")
         self.button_end.clicked.connect(self.core_button_clicked)
-        self.button_end.clicked.connect(lambda : self.cmd_queue.put("end"))
+        self.button_end.clicked.connect(lambda : self.cmd_queue.put(("end", "NULL")))
 
         ML_r.addLayout(ML_r_u)
         ML_r.addWidget(self.button_start)
@@ -139,6 +139,17 @@ class Window(QMainWindow):
 
         self.process = Process(target=DPD_Env_process, args=(self.cmd_queue, self.data_queue))
         self.process.start()
+
+    def get_init_input(self):
+        tmp_dict = {
+            "boundary_width": self.input_bound_w.value(),
+            "boundary_height": self.input_bound_h.value(),
+            "depot_num": self.input_D_num.value(),
+            "uav_num": self.input_U_num.value(),
+            "seed": self.input_seed.value(),
+            "request_density": self.input_R_density.value(),
+        }
+        return tmp_dict
 
     def data_received(self, item):
         desc, detail = item
@@ -164,11 +175,11 @@ class Window(QMainWindow):
 
     def step_button_clicked(self):
         print("Step button clicked")
-        self.cmd_queue.put("step")
+        self.cmd_queue.put(("step", "NULL"))
 
 
     def closeEvent(self, event):
-        self.cmd_queue.put("end")
+        self.cmd_queue.put(("end", "NULL"))
 
         if self.process.is_alive():
             self.process.terminate()

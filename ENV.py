@@ -339,9 +339,9 @@ def idiot_take_action(state):
 def DPD_Env_process(cmd_queue: Queue, data_queue: Queue):
     env_worker = None
     while True:
-        received = cmd_queue.get()
+        (received, data) = cmd_queue.get()
         if received == "start":
-            env_worker = Env()
+            env_worker = Env(**data)
             s = env_worker.reset()
             data_queue.put(("Initialized", s))
         elif received == "step":
