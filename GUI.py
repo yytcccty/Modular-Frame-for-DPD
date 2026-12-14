@@ -261,12 +261,12 @@ class Window(QMainWindow):
                 y=[e for d in self.D_list for e in (self.U_list[U_id].y, d[1])] + [e for v in self.R_dict.values() for e
                                                                                    in (self.U_list[U_id].y, v["pk_y"])],
                 connect='pairs',
-                pen=pg.mkPen('b'),
+                pen=pg.mkPen('b', style=pg.QtCore.Qt.PenStyle.DashLine),
                 symbol=['o'] * len(self.D_list) * 2 + ['o', 's'] * len(self.R_dict),
                 symbolSize=[10, 15] * len(self.D_list) + [10, 7] * len(self.R_dict),
                 symbolBrush=['#91D9FF', '#7B4CB1'] * len(self.D_list) + ['#91D9FF', '#FFBC7E'] * len(self.R_dict),
                 )
-            self.line_unhooked.setPen(pg.mkPen('b'))
+            self.line_unhooked.setPen(pg.mkPen('b', style=pg.QtCore.Qt.PenStyle.DashLine))
         else:
             self.line_focused.setData(
                 x=[e for d in self.D_list for e in (self.U_list[U_id].x, d[0])] + [self.U_list[U_id].x,
