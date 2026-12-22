@@ -2,6 +2,7 @@ import math
 import numpy as np
 from multiprocessing import Queue
 
+EARTH_RADIUS = 6371000 # Earth radius in meter
 
 class UAV:
     def __init__(self, init_cord: tuple[float, float], uav_para: tuple[float, float]):
@@ -48,7 +49,7 @@ class DIY_Env:
         :param seed: Random seed
         :param request_density: Maximum number of new requests per time step
         """
-        self.B = float(boundary_width)
+        self.W = float(boundary_width)
         self.H = float(boundary_height)
 
         self.D_num = depot_num
@@ -73,9 +74,8 @@ class DIY_Env:
         self.t = 0  # System timestep
 
         ####################################
-        # Initialize depot location
-        self.D_list.extend([(self.rng.uniform(0.0, self.B), self.rng.uniform(0.0, self.H)) for _ in
-                            range(self.D_num)])
+        self.init_depot()   # Depot initialization
+
 
         # # Initialize UAVs
         # Divide UAVs of different models into different depots randomly
@@ -87,7 +87,7 @@ class DIY_Env:
         for _ in range(rem):
             divide[self.rng.integers(0, tmp)] += 1  # Distribute them randomly
         divide = [divide[i * self.U_model_num:(i + 1) * self.U_model_num] for i in
-                  range(self.D_num)]  # reshape from 1-D to 2-D (self.D_num, self.U_model_num)
+                  range(self.D_num)]  # reshape from 1-D to 2-D (self.D_num * self.U_model_num)
 
         for i in range(self.D_num):
             for j in range(self.U_model_num):
@@ -103,6 +103,13 @@ class DIY_Env:
         # Reward shaping parameters
         pass
 
+    def init_depot(self):
+        """
+        Initialize depot location
+        """
+        self.D_list.extend([(self.rng.uniform(0.0, self.W), self.rng.uniform(0.0, self.H)) for _ in
+                            range(self.D_num)])
+
     def gen_request(self) -> dict:
         """Generate one new request
 
@@ -117,8 +124,8 @@ class DIY_Env:
 
             ("de_start" -> delivery time window start) ("de_y" -> delivery time window end)
         """
-        pk_cord = (self.rng.uniform(0.0, self.B), self.rng.uniform(0.0, self.H))  # Pickup point location
-        de_cord = (self.rng.uniform(0.0, self.B), self.rng.uniform(0.0, self.H))  # Delivery point location
+        pk_cord = (self.rng.uniform(0.0, self.W), self.rng.uniform(0.0, self.H))  # Pickup point location
+        de_cord = (self.rng.uniform(0.0, self.W), self.rng.uniform(0.0, self.H))  # Delivery point location
         travel_dist = math.hypot(pk_cord[0] - de_cord[0],
                                  pk_cord[1] - de_cord[1])  # Distance between pickup and delivery point
         pk_start = self.rng.integers(self.t + 15, self.t + 25)  # Pickup time window start time
@@ -309,8 +316,62 @@ class DIY_Env:
 
 
 class Dataset_ENV(DIY_Env):
-    def __init__(self, depot_num: int = 5, uav_num: int = 50, uav_model=None, seed: int = 7513, instance_dir=""):
+    def __init__(self, depot_num: int = 5, uav_num: int = 50, uav_model=None, seed: int = 7513, instance_path=""):
         super().__init__(depot_num=depot_num, uav_num=uav_num, uav_model=uav_model, seed=seed)
+
+        data_lines = dict()
+        with open(instance_path, "r", encoding="utf-8") as f:   # Convert .txt instance file into the environment
+            for _ in range(10): # Read the general information about the instance
+                k, v = f.readline().strip().split(":")
+                data_lines[k.strip()] = v.strip()
+
+            if f.readline().strip() != "NODES": # Process the 11th "NODE" line
+                raise ValueError("Illegal instance format")
+
+            data_lines["SIZE"] = int(data_lines["SIZE"])
+            data_lines["ROUTE-TIME"] = int(data_lines["ROUTE-TIME"])
+            data_lines["NODES"] = dict()
+
+            for _ in range(data_lines["SIZE"]): # Get the raw information of NODES
+                tmp_list = f.readline().strip().split(" ")
+                data_lines["NODES"][int(tmp_list[0])] = {
+                    "Latitude": float(tmp_list[1]),
+                    "Longitude": float(tmp_list[2]),
+                    "TW_start": int(tmp_list[4]),
+                    "TW_end": int(tmp_list[5]),
+                    "pk_pair": int(tmp_list[7]),
+                    "de_pair": int(tmp_list[8]),
+                }
+
+        minn_lat = min(node["Latitude"] for node in data_lines["NODES"].values())   # Min latitude of all nodes
+        maxn_lat = max(node["Latitude"] for node in data_lines["NODES"].values())   # Max latitude of all nodes
+        minn_lon = min(node["Longitude"] for node in data_lines["NODES"].values())  # Min longitude of all nodes
+        maxn_lon = max(node["Longitude"] for node in data_lines["NODES"].values())  # Max longitude of all nodes
+
+        # Anchor the scope of 2D map
+        anchor_lon_min = minn_lon - (maxn_lon - minn_lon) * 0.05
+        anchor_lat_min = minn_lat - (maxn_lat - minn_lat) * 0.05
+        anchor_lon_max = maxn_lon + (maxn_lon - minn_lon) * 0.05
+        anchor_lat_max = maxn_lat + (maxn_lat - minn_lat) * 0.05
+
+        # Redefine the map width and height
+        self.W = EARTH_RADIUS * math.cos(math.radians(anchor_lat_min)) * (anchor_lon_max - anchor_lon_min)
+        self.H = EARTH_RADIUS * math.radians(anchor_lat_max - anchor_lat_min)
+
+        # Redefine the coordinates of nodes
+        for node in data_lines["NODES"].values():
+            node["x"] = EARTH_RADIUS * math.cos(math.radians(anchor_lat_min)) * (node["Longitude"] - anchor_lon_min)
+            node["y"] = EARTH_RADIUS * math.radians(node["Latitude"] - anchor_lat_min)
+
+        self.init_depot(data_lines)
+
+    def init_depot(self, data_lines):
+        self.D_list.append((data_lines["NODES"][0]["x"], data_lines["NODES"][0]["y"]))
+        self.D_list.extend([(self.rng.uniform(0.0, self.W), self.rng.uniform(0.0, self.H)) for _ in
+                            range(self.D_num - 1)])
+
+
+
 
 
 
@@ -352,6 +413,7 @@ def DPD_Env_process(cmd_queue: Queue, data_queue: Queue):
                 s = env_worker.reset()
                 data_queue.put(("Initialized", s))
             elif env_type == 1:
+                env_worker = Dataset_ENV(**env_para)
 
                 pass
         elif received == "step":

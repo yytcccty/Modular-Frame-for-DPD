@@ -4,6 +4,7 @@ from PyQt6.QtCore import QThread, pyqtSignal, QObject, QLocale
 import pyqtgraph as pg
 from multiprocessing import Process, Queue, freeze_support
 from ENV import DPD_Env_process
+import re, os
 
 
 class Listener(QObject):
@@ -212,7 +213,7 @@ class Window(QMainWindow):
                 "depot_num": self.input_D_num.value(),
                 "uav_num": self.input_U_num.value(),
                 "seed": self.input_seed.value(),
-                "instance_dir": self.dataset_instance_path
+                "instance_path": self.dataset_instance_path
             }
             return 1, tmp_dict
 
@@ -315,10 +316,15 @@ class Window(QMainWindow):
 
     def start_button_clicked(self):
         print("Start button clicked")
-        if self.ML_r_u_u.currentIndex() == 1 and self.dataset_instance_path == "":
-            QMessageBox.critical(self, "Error", "Please select instance txt file first",
-                                 buttons=QMessageBox.StandardButton.Ok)
-            return
+        if self.ML_r_u_u.currentIndex() == 1:
+            if self.dataset_instance_path == "":
+                QMessageBox.critical(self, "Error", "Please select instance txt file first",
+                                     buttons=QMessageBox.StandardButton.Ok)
+                return
+            if not bool(re.match(r'^[a-z]+-n\d+-\d+\.txt$', os.path.basename(self.dataset_instance_path))):
+                QMessageBox.critical(self, "Error", "Please select correct instance file",
+                                     buttons=QMessageBox.StandardButton.Ok)
+                return
         if self.ML_r_u_u.currentIndex() == 0:
             self.canvas.setXRange(0, self.input_bound_w.value())
             self.canvas.setYRange(0, self.input_bound_h.value())
