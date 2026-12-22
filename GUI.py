@@ -1,6 +1,6 @@
 from PyQt6.QtWidgets import QMainWindow, QApplication, QVBoxLayout, QHBoxLayout, QWidget, QPushButton, QTextEdit, \
     QStatusBar, QDoubleSpinBox, QSpinBox, QLabel
-from PyQt6.QtCore import QThread, pyqtSignal, QObject
+from PyQt6.QtCore import QThread, pyqtSignal, QObject, QLocale
 import pyqtgraph as pg
 from multiprocessing import Process, Queue, freeze_support
 from ENV import DPD_Env_process
@@ -40,6 +40,8 @@ class Window(QMainWindow):
 
         ML_l = QVBoxLayout()
         ML_l_d = QHBoxLayout()
+        ML_l_d_l = QVBoxLayout()
+        ML_l_d_l_d = QHBoxLayout()
         ML_l_d_r = QVBoxLayout()
         ML_r = QVBoxLayout()
         ML_r_u = QVBoxLayout()
@@ -68,13 +70,6 @@ class Window(QMainWindow):
         self.input_seed.setSingleStep(1)
         self.input_seed.setValue(7513)
 
-        ML_r_u_u.addWidget(QLabel("Map Width:"))
-        ML_r_u_u.addWidget(self.input_bound_w)
-        ML_r_u_u.addWidget(QLabel("Map Height:"))
-        ML_r_u_u.addWidget(self.input_bound_h)
-        ML_r_u_u.addWidget(QLabel("Random Seed:"))
-        ML_r_u_u.addWidget(self.input_seed)
-
         self.input_D_num = QSpinBox()
         self.input_D_num.setRange(1, 10 ** 6)
         self.input_D_num.setSingleStep(1)
@@ -90,12 +85,19 @@ class Window(QMainWindow):
         self.input_R_density.setSingleStep(1)
         self.input_R_density.setValue(10)
 
+        ML_r_u_u.addWidget(QLabel("Map Width:"))
+        ML_r_u_u.addWidget(self.input_bound_w)
+        ML_r_u_u.addWidget(QLabel("Map Height:"))
+        ML_r_u_u.addWidget(self.input_bound_h)
+        ML_r_u_u.addWidget(QLabel("Request Density:"))
+        ML_r_u_u.addWidget(self.input_R_density)
+
         ML_r_u_d.addWidget(QLabel("Depot Number:"))
         ML_r_u_d.addWidget(self.input_D_num)
         ML_r_u_d.addWidget(QLabel("UAV Number:"))
         ML_r_u_d.addWidget(self.input_U_num)
-        ML_r_u_d.addWidget(QLabel("Request Density:"))
-        ML_r_u_d.addWidget(self.input_R_density)
+        ML_r_u_d.addWidget(QLabel("Random Seed:"))
+        ML_r_u_d.addWidget(self.input_seed)
 
         MainLayout.addLayout(ML_l)
         MainLayout.addLayout(ML_r)
@@ -118,8 +120,14 @@ class Window(QMainWindow):
         self.visual_U_button_quit.clicked.connect(self.quit_button_clicked)
         ML_l_d_r.addWidget(self.visual_U_button_enter)
         ML_l_d_r.addWidget(self.visual_U_button_quit)
-        ML_l_d.addWidget(QLabel("UAV view index (start from 0):"))
-        ML_l_d.addWidget(self.visual_U_id)
+
+        self.label_timestep = QLabel("Time step")
+        ML_l_d_l_d.addWidget(QLabel("UAV view index (start from 0):"))
+        ML_l_d_l_d.addWidget(self.visual_U_id)
+        ML_l_d_l.addLayout(ML_l_d_l_d)
+        ML_l_d_l.addWidget(self.label_timestep)
+
+        ML_l_d.addLayout(ML_l_d_l)
         ML_l_d.addLayout(ML_l_d_r)
 
         ML_l.addWidget(self.plot_graph)
@@ -215,14 +223,16 @@ class Window(QMainWindow):
             t, self.D_list, self.U_list, self.R_dict = detail
             self.scatter_D.setData(pos=self.D_list, brush=pg.mkBrush("#7B4CB1"))
             self.plot_U_R()
+            self.label_timestep.setText(f"Time step: {t}")
             self.log.append("Environment Initialized")
 
         elif desc == "Stepped":
             reward, (t, _, self.U_list, self.R_dict) = detail
-            if self.scatter_U.opacity() >0.9:
+            if self.scatter_U.opacity() > 0.9:
                 self.plot_U_R()
             else:
                 self.plot_focus(self.visual_U_id.value())
+            self.label_timestep.setText(f"Time step: {t}")
             self.log.append("Environment Stepped")
         elif desc == "Error":
             self.log.append(detail)
@@ -265,7 +275,7 @@ class Window(QMainWindow):
                 symbol=['o'] * len(self.D_list) * 2 + ['o', 's'] * len(self.R_dict),
                 symbolSize=[10, 15] * len(self.D_list) + [10, 7] * len(self.R_dict),
                 symbolBrush=['#91D9FF', '#7B4CB1'] * len(self.D_list) + ['#91D9FF', '#FFBC7E'] * len(self.R_dict),
-                )
+            )
             self.line_unhooked.setPen(pg.mkPen('b', style=pg.QtCore.Qt.PenStyle.DashLine))
         else:
             self.line_focused.setData(
@@ -283,13 +293,13 @@ class Window(QMainWindow):
     def start_button_clicked(self):
         self.canvas.setXRange(0, self.input_bound_w.value())
         self.canvas.setYRange(0, self.input_bound_h.value())
-        self.core_button_clicked(),
+        self.core_button_clicked()
 
         self.scatter_U.setOpacity(1.0)
         self.line_hooked.setAlpha(1.0, auto=False)
         self.line_focused.setAlpha(0, auto=False)
 
-        self.cmd_queue.put(("start", self.get_init_input())),
+        self.cmd_queue.put(("start", self.get_init_input()))
         self.visual_U_id.setRange(0, self.input_U_num.value() - 1)
         self.visual_U_id.setValue(0)
         print("Start button clicked")
@@ -302,6 +312,7 @@ class Window(QMainWindow):
         self.core_button_clicked()
         self.cmd_queue.put(("end", "NULL"))
         self.visual_U_button_quit.setEnabled(False)
+        self.label_timestep.setText("Time step")
         print("End button clicked")
 
     def enter_button_clicked(self):
@@ -328,6 +339,7 @@ class Window(QMainWindow):
 
 if __name__ == '__main__':
     freeze_support()
+    QLocale.setDefault(QLocale.c())
     app = QApplication([])
     w = Window()
     w.show()
