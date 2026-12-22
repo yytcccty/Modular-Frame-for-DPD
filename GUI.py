@@ -1,5 +1,5 @@
 from PyQt6.QtWidgets import QMainWindow, QApplication, QVBoxLayout, QHBoxLayout, QWidget, QPushButton, QTextEdit, \
-    QStatusBar, QDoubleSpinBox, QSpinBox, QLabel
+    QStatusBar, QDoubleSpinBox, QSpinBox, QLabel, QTabWidget, QFileDialog, QMessageBox
 from PyQt6.QtCore import QThread, pyqtSignal, QObject, QLocale
 import pyqtgraph as pg
 from multiprocessing import Process, Queue, freeze_support
@@ -45,9 +45,16 @@ class Window(QMainWindow):
         ML_l_d_r = QVBoxLayout()
         ML_r = QVBoxLayout()
         ML_r_u = QVBoxLayout()
-        ML_r_u_u = QHBoxLayout()
+        self.ML_r_u_u = QTabWidget()
+        ML_r_u_u_tab1_widget = QWidget()
+        ML_r_u_u_tab1 = QHBoxLayout(ML_r_u_u_tab1_widget)
+        ML_r_u_u_tab2_widget = QWidget()
+        ML_r_u_u_tab2 = QHBoxLayout(ML_r_u_u_tab2_widget)
+        self.ML_r_u_u.addTab(ML_r_u_u_tab1_widget, "DIY env")
+        self.ML_r_u_u.addTab(ML_r_u_u_tab2_widget, "Dataset env")
         ML_r_u_d = QHBoxLayout()
-        ML_r_u.addLayout(ML_r_u_u)
+
+        ML_r_u.addWidget(self.ML_r_u_u)
         ML_r_u.addLayout(ML_r_u_d)
         self.D_list = None
         self.U_list = None
@@ -85,12 +92,19 @@ class Window(QMainWindow):
         self.input_R_density.setSingleStep(1)
         self.input_R_density.setValue(10)
 
-        ML_r_u_u.addWidget(QLabel("Map Width:"))
-        ML_r_u_u.addWidget(self.input_bound_w)
-        ML_r_u_u.addWidget(QLabel("Map Height:"))
-        ML_r_u_u.addWidget(self.input_bound_h)
-        ML_r_u_u.addWidget(QLabel("Request Density:"))
-        ML_r_u_u.addWidget(self.input_R_density)
+        ML_r_u_u_tab1.addWidget(QLabel("Map Width:"))
+        ML_r_u_u_tab1.addWidget(self.input_bound_w)
+        ML_r_u_u_tab1.addWidget(QLabel("Map Height:"))
+        ML_r_u_u_tab1.addWidget(self.input_bound_h)
+        ML_r_u_u_tab1.addWidget(QLabel("Request Density:"))
+        ML_r_u_u_tab1.addWidget(self.input_R_density)
+
+        self.label_dataset_path = QLabel("Instance File: None")
+        self.dataset_instance_path = ""
+        self.button_dataset_path = QPushButton("Choose instance file")
+        self.button_dataset_path.clicked.connect(self.instance_button_clicked)
+        ML_r_u_u_tab2.addWidget(self.label_dataset_path)
+        ML_r_u_u_tab2.addWidget(self.button_dataset_path)
 
         ML_r_u_d.addWidget(QLabel("Depot Number:"))
         ML_r_u_d.addWidget(self.input_D_num)
@@ -183,15 +197,24 @@ class Window(QMainWindow):
         self.process.start()
 
     def get_init_input(self):
-        tmp_dict = {
-            "boundary_width": self.input_bound_w.value(),
-            "boundary_height": self.input_bound_h.value(),
-            "depot_num": self.input_D_num.value(),
-            "uav_num": self.input_U_num.value(),
-            "seed": self.input_seed.value(),
-            "request_density": self.input_R_density.value(),
-        }
-        return tmp_dict
+        if self.ML_r_u_u.currentIndex() == 0:
+            tmp_dict = {
+                "boundary_width": self.input_bound_w.value(),
+                "boundary_height": self.input_bound_h.value(),
+                "depot_num": self.input_D_num.value(),
+                "uav_num": self.input_U_num.value(),
+                "seed": self.input_seed.value(),
+                "request_density": self.input_R_density.value(),
+            }
+            return 0, tmp_dict
+        elif self.ML_r_u_u.currentIndex() == 1:
+            tmp_dict = {
+                "depot_num": self.input_D_num.value(),
+                "uav_num": self.input_U_num.value(),
+                "seed": self.input_seed.value(),
+                "instance_dir": self.dataset_instance_path
+            }
+            return 1, tmp_dict
 
     def plot_U_R(self):
         self.scatter_U.setData(pos=[(uav.x, uav.y) for uav in self.U_list if uav.hooked_request is None],
@@ -291,8 +314,15 @@ class Window(QMainWindow):
             )
 
     def start_button_clicked(self):
-        self.canvas.setXRange(0, self.input_bound_w.value())
-        self.canvas.setYRange(0, self.input_bound_h.value())
+        print("Start button clicked")
+        if self.ML_r_u_u.currentIndex() == 1 and self.dataset_instance_path == "":
+            QMessageBox.critical(self, "Error", "Please select instance txt file first",
+                                 buttons=QMessageBox.StandardButton.Ok)
+            return
+        if self.ML_r_u_u.currentIndex() == 0:
+            self.canvas.setXRange(0, self.input_bound_w.value())
+            self.canvas.setYRange(0, self.input_bound_h.value())
+
         self.core_button_clicked()
 
         self.scatter_U.setOpacity(1.0)
@@ -302,17 +332,26 @@ class Window(QMainWindow):
         self.cmd_queue.put(("start", self.get_init_input()))
         self.visual_U_id.setRange(0, self.input_U_num.value() - 1)
         self.visual_U_id.setValue(0)
-        print("Start button clicked")
 
     def step_button_clicked(self):
         self.cmd_queue.put(("step", "NULL"))
         print("Step button clicked")
+
+    def instance_button_clicked(self):
+        path, _ = QFileDialog.getOpenFileName(self, caption="Select Instance File", directory="",
+                                              filter="Text files (*.txt)")
+        if path:
+            self.dataset_instance_path = path
+            self.label_dataset_path.setText(f"Instance Directory: {path}")
+        print("Instance selection button clicked")
 
     def end_button_clicked(self):
         self.core_button_clicked()
         self.cmd_queue.put(("end", "NULL"))
         self.visual_U_button_quit.setEnabled(False)
         self.label_timestep.setText("Time step")
+        self.label_dataset_path.setText("Instance File: None")
+        self.dataset_instance_path = ""
         print("End button clicked")
 
     def enter_button_clicked(self):

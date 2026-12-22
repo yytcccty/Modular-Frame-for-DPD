@@ -4,11 +4,11 @@ from multiprocessing import Queue
 
 
 class UAV:
-    def __init__(self, init_cord: tuple[float, float], uav_type: list[tuple[float, float]]):
+    def __init__(self, init_cord: tuple[float, float], uav_para: tuple[float, float]):
         """
         UAV parameter initialization
         :param init_cord: Initial coordinates of UAV (at some depot) expressed as (x,y)
-        :param uav_type: UAV model list (velocity, energy_lim)
+        :param uav_para: UAV parameter (velocity, energy_lim)
         """
         self.x_init = init_cord[0]  # UAV initial x-coordinate
         self.y_init = init_cord[1]  # UAV initial y-coordinate
@@ -16,8 +16,8 @@ class UAV:
         self.x = init_cord[0]  # UAV current x-coordinate
         self.y = init_cord[1]  # UAV current y-coordinate
 
-        self.velocity = uav_type[0]  # UAV velocity (a constant float)
-        self.energy_lim = uav_type[1]  # UAV energy capacity (expressed as total capable flight time)
+        self.velocity = uav_para[0]  # UAV velocity (a constant float)
+        self.energy_lim = uav_para[1]  # UAV energy capacity (expressed as total capable flight time)
         self.energy = self.energy_lim  # UAV current energy level (expressed as remaining capable flight time)
 
         self.hooked_request = None  # The request that UAV has served its pickup point (None: not hooked; (x,y) delivery point coordinate)
@@ -34,9 +34,9 @@ class UAV:
         self.at_depot = True  # UAV at depot flag reset
 
 
-class Env:
+class DIY_Env:
     def __init__(self, boundary_width: float = 10., boundary_height: float = 10., depot_num: int = 5, uav_num: int = 50,
-                 uav_model=None, car_num: int = 3, seed: int = 7513, request_density: int = 10, ):
+                 uav_model=None, seed: int = 7513, request_density: int = 10, ):
         """
         Environment initialization. A rectangle area.
         :param boundary_width: X coordinate range in [0., boundary_width]
@@ -60,9 +60,6 @@ class Env:
         self.U_min_speed = float(min(a for a, b in self.U_model))
         self.U_model_num = len(self.U_model)
         self.U_list = []
-
-        self.C_num = car_num
-        self.C_list = []
 
         self.rng = np.random.default_rng(seed)
 
@@ -243,7 +240,8 @@ class Env:
                             uav.at_depot = False  # At-depot state turns to "False"
                             if self.R_active_dict[req_id]["pk_start"] <= self.t <= self.R_active_dict[req_id][
                                 "pk_ddl"]:  # If the pickup time window is respected
-                                uav.hooked_request = (self.R_active_dict[req_id]["de_x"],self.R_active_dict[req_id]["de_y"])  # Hook the corresponding request by its id
+                                uav.hooked_request = (self.R_active_dict[req_id]["de_x"], self.R_active_dict[req_id][
+                                    "de_y"])  # Hook the corresponding request by its id
                                 hooked_request_id_set.add(req_id)  # Record the hooked request id
                             elif self.t < self.R_active_dict[req_id][
                                 "pk_start"]:  # If arrive the pickup point too early
@@ -299,7 +297,8 @@ class Env:
 
         #   Generate new requests (possibly)
         if self.rng.random() > 0.5:  # Each time step has 50% probability of generating new requests
-            new_generated_request_num = self.rng.integers(1, self.R_density, endpoint=True)  # Determine newly generated request number
+            new_generated_request_num = self.rng.integers(1, self.R_density,
+                                                          endpoint=True)  # Determine newly generated request number
             new_generated_requests_dict = {i: self.gen_request() for i in range(self.R_id,
                                                                                 self.R_id + new_generated_request_num)}  # Generate new requests
             self.R_id += new_generated_request_num  # Request id update
@@ -307,6 +306,12 @@ class Env:
             self.R_unfinished_dict.update(new_generated_requests_dict)  # Add new requests into unfinished request dict
 
         return reward, self.state
+
+
+class Dataset_ENV(DIY_Env):
+    def __init__(self, depot_num: int = 5, uav_num: int = 50, uav_model=None, seed: int = 7513, instance_dir=""):
+        super().__init__(depot_num=depot_num, uav_num=uav_num, uav_model=uav_model, seed=seed)
+
 
 
 def get_obs(t, D_list, U_list, R_active_dict) -> list:
@@ -341,9 +346,14 @@ def DPD_Env_process(cmd_queue: Queue, data_queue: Queue):
     while True:
         (received, data) = cmd_queue.get()
         if received == "start":
-            env_worker = Env(**data)
-            s = env_worker.reset()
-            data_queue.put(("Initialized", s))
+            env_type, env_para = data
+            if env_type == 0:
+                env_worker = DIY_Env(**env_para)
+                s = env_worker.reset()
+                data_queue.put(("Initialized", s))
+            elif env_type == 1:
+
+                pass
         elif received == "step":
             if env_worker is not None:
                 a = idiot_take_action(env_worker.state)
@@ -359,7 +369,7 @@ def DPD_Env_process(cmd_queue: Queue, data_queue: Queue):
 
 
 if __name__ == '__main__':
-    env = Env()
+    env = DIY_Env()
     env.reset()
     A_list = [(0., 0., 0, 0)] * env.U_num
     for _ in range(50):
