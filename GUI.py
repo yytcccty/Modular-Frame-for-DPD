@@ -3,7 +3,7 @@ import re
 from multiprocessing import Process, Queue, freeze_support
 
 import pyqtgraph as pg
-from PyQt6.QtCore import QThread, pyqtSignal, QObject, QLocale, QSettings
+from PyQt6.QtCore import QThread, pyqtSignal, QObject, QLocale, QSettings, QTimer
 from PyQt6.QtWidgets import QMainWindow, QApplication, QVBoxLayout, QHBoxLayout, QWidget, QPushButton, QTextEdit, \
     QStatusBar, QDoubleSpinBox, QSpinBox, QLabel, QTabWidget, QFileDialog, QMessageBox
 
@@ -68,33 +68,39 @@ class Window(QMainWindow):
         self.R_dict = None
 
         self.input_bound_w = QDoubleSpinBox()
+        self.input_bound_w.setStatusTip("Set the map width")
         self.input_bound_w.setRange(1, 1e6)
         self.input_bound_w.setSingleStep(0.50)
         self.input_bound_w.setDecimals(2)
         self.input_bound_w.setValue(10)
 
         self.input_bound_h = QDoubleSpinBox()
+        self.input_bound_h.setStatusTip("Set the map height")
         self.input_bound_h.setRange(1, 1e6)
         self.input_bound_h.setSingleStep(0.50)
         self.input_bound_h.setDecimals(2)
         self.input_bound_h.setValue(10)
 
         self.input_seed = QSpinBox()
+        self.input_seed.setStatusTip("Set the random seed")
         self.input_seed.setRange(0, 10 ** 9)
         self.input_seed.setSingleStep(1)
         self.input_seed.setValue(7513)
 
         self.input_D_num = QSpinBox()
+        self.input_D_num.setStatusTip("Set the depot number")
         self.input_D_num.setRange(1, 10 ** 6)
         self.input_D_num.setSingleStep(1)
         self.input_D_num.setValue(5)
 
         self.input_U_num = QSpinBox()
+        self.input_U_num.setStatusTip("Set the UAV number")
         self.input_U_num.setRange(1, 10 ** 6)
         self.input_U_num.setSingleStep(1)
         self.input_U_num.setValue(50)
 
         self.input_R_density = QSpinBox()
+        self.input_R_density.setStatusTip("Set the request density (maximum request number per timestep)")
         self.input_R_density.setRange(0, 1000)
         self.input_R_density.setSingleStep(1)
         self.input_R_density.setValue(10)
@@ -109,6 +115,7 @@ class Window(QMainWindow):
         self.label_dataset_path = QLabel("Instance File: None")
         self.dataset_instance_path = ""
         self.button_dataset_path = QPushButton("Choose instance file")
+        self.button_dataset_path.setStatusTip("Select instance file in the system explorer")
         self.button_dataset_path.clicked.connect(self.instance_button_clicked)
         ML_r_u_u_tab2.addWidget(self.label_dataset_path)
         ML_r_u_u_tab2.addWidget(self.button_dataset_path)
@@ -130,20 +137,23 @@ class Window(QMainWindow):
         self.plot_graph.setBackground("w")
 
         self.visual_U_id = QSpinBox()
+        self.visual_U_id.setStatusTip("Set the UAV viewpoint ID (0 ~ (UAV number-1))")
         self.visual_U_id.setSingleStep(1)
         self.visual_U_id.setValue(0)
         self.visual_U_id.setReadOnly(True)
         self.visual_U_button_enter = QPushButton("Enter")
+        self.visual_U_button_enter.setStatusTip("Enter the corresponding individual UAV viewpoint")
         self.visual_U_button_enter.setEnabled(False)
         self.visual_U_button_enter.clicked.connect(self.enter_button_clicked)
         self.visual_U_button_quit = QPushButton("Quit")
+        self.visual_U_button_quit.setStatusTip("Quit the individual UAV viewpoint")
         self.visual_U_button_quit.setEnabled(False)
         self.visual_U_button_quit.clicked.connect(self.quit_button_clicked)
         ML_l_d_r.addWidget(self.visual_U_button_enter)
         ML_l_d_r.addWidget(self.visual_U_button_quit)
 
         self.label_timestep = QLabel("Time step")
-        ML_l_d_l_d.addWidget(QLabel("UAV view index (start from 0):"))
+        ML_l_d_l_d.addWidget(QLabel("UAV viewpoint ID:"))
         ML_l_d_l_d.addWidget(self.visual_U_id)
         ML_l_d_l.addLayout(ML_l_d_l_d)
         ML_l_d_l.addWidget(self.label_timestep)
@@ -186,6 +196,9 @@ class Window(QMainWindow):
         self.button_auto_step.setEnabled(False)
         self.button_auto_step.setFlat(False)
         self.button_auto_step.clicked.connect(self.auto_step_button_clicked)
+        self.timer_auto_step = QTimer(self)
+        self.timer_auto_step.setSingleShot(True)
+        self.timer_auto_step.timeout.connect(self.step_button_clicked())
 
         ML_r_m.addWidget(self.button_step)
         ML_r_m.addWidget(self.button_auto_step)
@@ -282,6 +295,8 @@ class Window(QMainWindow):
                 self.plot_focus(self.visual_U_id.value())
             self.label_timestep.setText(f"Time step: {t}")
             self.log.append("Environment Stepped")
+            if self.button_auto_step_status == 1:
+                self.timer_auto_step.start(1000)
         elif desc == "Error":
             self.log.append(detail)
         elif desc == "End":
@@ -368,6 +383,7 @@ class Window(QMainWindow):
         self.button_auto_step.setText(AUTO_STEP_STATUS[self.button_auto_step_status]["text"])
         self.button_auto_step.setStatusTip(AUTO_STEP_STATUS[self.button_auto_step_status]["tip"])
         self.button_step.setEnabled(bool(1-self.button_auto_step_status))
+        self.cmd_queue.put(("step", "NULL"))
         print("Auto step button clicked")
 
     def instance_button_clicked(self):
