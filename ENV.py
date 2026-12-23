@@ -68,8 +68,8 @@ class DIY_Env:
         self.R_density = request_density
         self.R_id = 0  # Provide id for newly generated request
         self.R_init_dict = dict()  # Initial request dict
-        self.R_active_dict = dict()  # Active request dict
-        self.R_unfinished_dict = dict()  # Unfinished request dict
+        self.R_active_dict = dict()  # Active request dict (unhooked ones)
+        self.R_unfinished_dict = dict()  # Unfinished request dict (unhooked and hooked but miss-hooked ones)
 
         # Initialization
         self.init_env()
