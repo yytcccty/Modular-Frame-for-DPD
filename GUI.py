@@ -1,6 +1,6 @@
 from PyQt6.QtWidgets import QMainWindow, QApplication, QVBoxLayout, QHBoxLayout, QWidget, QPushButton, QTextEdit, \
     QStatusBar, QDoubleSpinBox, QSpinBox, QLabel, QTabWidget, QFileDialog, QMessageBox
-from PyQt6.QtCore import QThread, pyqtSignal, QObject, QLocale
+from PyQt6.QtCore import QThread, pyqtSignal, QObject, QLocale, QSettings
 import pyqtgraph as pg
 from multiprocessing import Process, Queue, freeze_support
 from ENV import DPD_Env_process
@@ -150,7 +150,9 @@ class Window(QMainWindow):
 
         self.canvas = self.plot_graph.addPlot()
         self.scatter_D = pg.ScatterPlotItem(size=15, pen=pg.mkPen(color="#EE7332"))
-        self.scatter_U = pg.ScatterPlotItem(size=10, pen=pg.mkPen(color="b"))
+        self.scatter_D.setZValue(10)
+        self.scatter_U = pg.ScatterPlotItem(size=10, pen=pg.mkPen(color="#91D9FF"))
+        self.scatter_U.setZValue(100)
         self.line_unhooked = pg.PlotDataItem()
         self.line_hooked = pg.PlotDataItem()
         self.line_focused = pg.PlotDataItem()
@@ -219,7 +221,7 @@ class Window(QMainWindow):
 
     def plot_U_R(self):
         self.scatter_U.setData(pos=[(uav.x, uav.y) for uav in self.U_list if uav.hooked_request is None],
-                               brush=pg.mkBrush("#91D9FF"))
+                               brush=pg.mkBrush("b"))
         tmp_num = sum(1 for uav in self.U_list if uav.hooked_request is not None)
         self.line_hooked.setData(x=[e for uav in self.U_list if uav.hooked_request is not None for e in
                                     (uav.x, uav.hooked_request[0])],
@@ -244,9 +246,15 @@ class Window(QMainWindow):
     def data_received(self, item):
         desc, detail = item
         if desc == "Initialized":
-            t, self.D_list, self.U_list, self.R_dict = detail
+            (t, self.D_list, self.U_list, self.R_dict), width, height = detail
+            self.canvas.setXRange(0, width)
+            self.canvas.setYRange(0, height)
+            self.scatter_U.setOpacity(1.0)
+            self.line_hooked.setAlpha(1.0, auto=False)
+            self.line_focused.setAlpha(0, auto=False)
             self.scatter_D.setData(pos=self.D_list, brush=pg.mkBrush("#7B4CB1"))
             self.plot_U_R()
+
             self.label_timestep.setText(f"Time step: {t}")
             self.log.append("Environment Initialized")
 
@@ -275,6 +283,7 @@ class Window(QMainWindow):
         self.input_R_density.setReadOnly(not self.input_R_density.isReadOnly())
         self.visual_U_id.setReadOnly(not self.visual_U_id.isReadOnly())
         self.visual_U_button_enter.setEnabled(not self.visual_U_button_enter.isEnabled())
+        self.button_dataset_path.setEnabled(not self.button_dataset_path.isEnabled())
 
     def plot_focus(self, U_id):
         self.scatter_U.setOpacity(0.1)
@@ -325,28 +334,25 @@ class Window(QMainWindow):
                 QMessageBox.critical(self, "Error", "Please select correct instance file",
                                      buttons=QMessageBox.StandardButton.Ok)
                 return
-        if self.ML_r_u_u.currentIndex() == 0:
-            self.canvas.setXRange(0, self.input_bound_w.value())
-            self.canvas.setYRange(0, self.input_bound_h.value())
 
         self.core_button_clicked()
 
-        self.scatter_U.setOpacity(1.0)
-        self.line_hooked.setAlpha(1.0, auto=False)
-        self.line_focused.setAlpha(0, auto=False)
-
-        self.cmd_queue.put(("start", self.get_init_input()))
         self.visual_U_id.setRange(0, self.input_U_num.value() - 1)
         self.visual_U_id.setValue(0)
+
+        self.cmd_queue.put(("start", self.get_init_input()))
 
     def step_button_clicked(self):
         self.cmd_queue.put(("step", "NULL"))
         print("Step button clicked")
 
     def instance_button_clicked(self):
-        path, _ = QFileDialog.getOpenFileName(self, caption="Select Instance File", directory="",
+        settings = QSettings("HPU", "ModularDPD")
+        last_path = settings.value("datasetPath", "")
+        path, _ = QFileDialog.getOpenFileName(self, caption="Select Instance File", directory=last_path,
                                               filter="Text files (*.txt)")
         if path:
+            settings.setValue("datasetPath", path)
             self.dataset_instance_path = path
             self.label_dataset_path.setText(f"Instance Directory: {path}")
         print("Instance selection button clicked")
@@ -356,8 +362,6 @@ class Window(QMainWindow):
         self.cmd_queue.put(("end", "NULL"))
         self.visual_U_button_quit.setEnabled(False)
         self.label_timestep.setText("Time step")
-        self.label_dataset_path.setText("Instance File: None")
-        self.dataset_instance_path = ""
         print("End button clicked")
 
     def enter_button_clicked(self):

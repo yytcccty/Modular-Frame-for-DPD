@@ -19,8 +19,8 @@ class UAV:
         self.y = init_cord[1]  # UAV current y-coordinate
 
         self.velocity = uav_para[0]  # UAV velocity (a constant float)
-        self.energy_lim = uav_para[1]  # UAV energy capacity (expressed as total capable flight time)
-        self.energy = self.energy_lim  # UAV current energy level (expressed as remaining capable flight time)
+        self.energy_lim = uav_para[1]  # UAV energy capacity (unit: energy unit)
+        self.energy = self.energy_lim  # UAV current energy level (unit: energy unit)
 
         self.hooked_request = None  # The request that UAV has served its pickup point (None: not hooked; (x,y) delivery point coordinate)
         self.at_depot = True  # "True" if UAV is currently at some depot, "False" otherwise
@@ -66,7 +66,7 @@ class DIY_Env:
         self.t = 0  # System timestep
 
         self.R_density = request_density
-        self.R_id = 0   # Provide id for newly generated request
+        self.R_id = 0  # Provide id for newly generated request
         self.R_init_dict = dict()  # Initial request dict
         self.R_active_dict = dict()  # Active request dict
         self.R_unfinished_dict = dict()  # Unfinished request dict
@@ -81,6 +81,9 @@ class DIY_Env:
         ####################################
 
     def init_env(self):
+        """
+        Initialize three fundamental parts in environment: Request, Depot and UAV
+        """
         self.init_request()  # Request initialization
         self.init_depot()  # Depot initialization
         self.init_UAV()  # UAV initialization
@@ -93,6 +96,9 @@ class DIY_Env:
                             range(self.D_num)])
 
     def init_request(self):
+        """
+        Initialize three request-related dicts: Initial request dict, Active request dict and Unfinished request dict
+        """
         self.R_init_num = self.rng.integers(0, self.R_density, endpoint=True)  # Initial request number
         # Initial request generation
         self.R_init_dict = {i: self.gen_request() for i in range(self.R_init_num)}
@@ -102,6 +108,9 @@ class DIY_Env:
         self.R_unfinished_dict = self.R_init_dict
 
     def init_UAV(self):
+        """
+        Initialize UAV instances (determining their locations according to depot locations and UAV types)
+        """
         # Divide UAVs of different models into different depots randomly
         tmp = self.D_num * self.U_model_num  # Different categories
         weights = [self.rng.random() for _ in range(tmp)]  # Assign weights for each category
@@ -289,28 +298,39 @@ class DIY_Env:
                                 uav.hooked_request = None  # Turns to the no hooked request state
 
         #   #   Update two request dicts
-        unhooked_request_id_set = {k for k, v in self.R_active_dict.items() if
-                                   v["pk_ddl"] <= self.t}  # The unhooked request ids
+        # Ids of the requests whose pickup was not fulfilled
+        missed_request_id_set = {k for k, v in self.R_active_dict.items() if v["pk_ddl"] <= self.t}
+
         #################
-        #   Rewards?
-        pass
-        #################
-        failed_request_id_set = {k for k, v in self.R_unfinished_dict.items() if
-                                 v["de_ddl"] <= self.t}  # The failed request ids
-        #################
-        #   Rewards?
+        #   Rewards for missed ones?
         pass
         #################
 
-        # Remove the inactive and unhooked requests from the active request dict
-        tmp1 = unhooked_request_id_set | hooked_request_id_set
+        # Ids of the requests whose pickup was fulfilled but delivery wasn't fulfilled
+        failed_request_id_set = {k for k, v in self.R_unfinished_dict.items() if v["de_ddl"] <= self.t}
+
+        #################
+        #   Rewards for failed ones?
+        pass
+        #################
+
+        # Remove the missed and hooked requests from the active request dict
+        tmp1 = missed_request_id_set | hooked_request_id_set
         self.R_active_dict = {k: v for k, v in self.R_active_dict.items() if k not in tmp1}
 
-        # Remove the finished, unhooked and failed requests from the unfinished request dict
+        # Remove the finished, missed and failed requests from the unfinished request dict
         tmp2 = tmp1 | failed_request_id_set
         self.R_unfinished_dict = {k: v for k, v in self.R_unfinished_dict.items() if k not in tmp2}
 
         #   Generate new requests (possibly)
+        self.step_request()
+
+        return reward, self.state
+
+    def step_request(self):
+        """
+        Obtain newly arrived requests and update active request dict and unfinished request dict accordingly
+        """
         if self.rng.random() > 0.5:  # Each time step has 50% probability of generating new requests
             new_generated_request_num = self.rng.integers(1, self.R_density,
                                                           endpoint=True)  # Determine newly generated request number
@@ -320,14 +340,12 @@ class DIY_Env:
             self.R_active_dict.update(new_generated_requests_dict)  # Add new requests into active request dict
             self.R_unfinished_dict.update(new_generated_requests_dict)  # Add new requests into unfinished request dict
 
-        return reward, self.state
-
 
 class Dataset_ENV(DIY_Env):
     def __init__(self, depot_num: int = 5, uav_num: int = 50, uav_model=None, seed: int = 7513,
                  instance_path: str = ""):
-        super().__init__(depot_num=depot_num, uav_num=uav_num, uav_model=uav_model, seed=seed)
         self.instance_path = instance_path
+        super().__init__(depot_num=depot_num, uav_num=uav_num, uav_model=uav_model, seed=seed)
 
     def init_env(self):
         data_lines = dict()
@@ -360,19 +378,19 @@ class Dataset_ENV(DIY_Env):
         maxn_lon = max(node["Longitude"] for node in data_lines["NODES"].values())  # Max longitude of all nodes
 
         # Anchor the scope of 2D map
-        anchor_lon_min = minn_lon - (maxn_lon - minn_lon) * 0.05
-        anchor_lat_min = minn_lat - (maxn_lat - minn_lat) * 0.05
-        anchor_lon_max = maxn_lon + (maxn_lon - minn_lon) * 0.05
-        anchor_lat_max = maxn_lat + (maxn_lat - minn_lat) * 0.05
+        map_lon_min = minn_lon - (maxn_lon - minn_lon) * 0.05
+        map_lat_min = minn_lat - (maxn_lat - minn_lat) * 0.05
+        map_lon_max = maxn_lon + (maxn_lon - minn_lon) * 0.05
+        map_lat_max = maxn_lat + (maxn_lat - minn_lat) * 0.05
 
         # Determine the map width and height
-        self.W = EARTH_RADIUS * math.cos(math.radians(anchor_lat_min)) * (anchor_lon_max - anchor_lon_min)
-        self.H = EARTH_RADIUS * math.radians(anchor_lat_max - anchor_lat_min)
+        self.W = EARTH_RADIUS * math.cos(math.radians(map_lat_min)) * (map_lon_max - map_lon_min)
+        self.H = EARTH_RADIUS * math.radians(map_lat_max - map_lat_min)
 
         # Infer the coordinates of nodes
         for node in data_lines["NODES"].values():
-            node["x"] = EARTH_RADIUS * math.cos(math.radians(anchor_lat_min)) * (node["Longitude"] - anchor_lon_min)
-            node["y"] = EARTH_RADIUS * math.radians(node["Latitude"] - anchor_lat_min)
+            node["x"] = EARTH_RADIUS * math.cos(math.radians(map_lat_min)) * (node["Longitude"] - map_lon_min)
+            node["y"] = EARTH_RADIUS * math.radians(node["Latitude"] - map_lat_min)
 
         # Depot initialization
         self.D_list.append((data_lines["NODES"][0]["x"], data_lines["NODES"][0]["y"]))  # NODE 0 is inherently a depot
@@ -381,52 +399,75 @@ class Dataset_ENV(DIY_Env):
 
         # Request initialization
         R_all_num = int((data_lines["SIZE"] - 1) / 2)  # The number of total requests
-        self.R_pending = [[] for _ in range(data_lines["ROUTE-TIME"])]  # Store the dynamic requests (index is the arrival time)
+        self.R_pending_list = [[] for _ in range(
+            data_lines["ROUTE-TIME"])]  # Store the dynamic requests (index is the arrival time)
         for i in range(R_all_num):  # Raw request format convert
             tmp_dict = {
                 "pk_x": data_lines["NODES"][i + 1]["x"],
                 "pk_y": data_lines["NODES"][i + 1]["y"],
                 "pk_start": data_lines["NODES"][i + 1]["TW_start"],
-                "pk_end": data_lines["NODES"][i + 1]["TW_end"],
+                "pk_ddl": data_lines["NODES"][i + 1]["TW_end"],
                 "de_x": data_lines["NODES"][i + 51]["x"],
                 "de_y": data_lines["NODES"][i + 51]["y"],
                 "de_start": data_lines["NODES"][i + 51]["TW_start"],
-                "de_end": data_lines["NODES"][i + 51]["TW_end"],
+                "de_ddl": data_lines["NODES"][i + 51]["TW_end"],
             }
 
-            if tmp_dict["pk_start"] == 0:   # Take the requests with pickup start time = 0 as the initial ones
+            if tmp_dict["pk_start"] == 0:  # Take the requests with pickup start time = 0 as the initial ones
                 self.R_init_dict[self.R_id] = tmp_dict
                 self.R_id += 1
             else:
                 # Take the remain requests as the dynamic ones with random arrival time
-                self.R_pending[self.rng.integers(1, tmp_dict["pk_start"], endpoint=True)].append(tmp_dict)
+                self.R_pending_list[self.rng.integers(1, tmp_dict["pk_start"], endpoint=True)].append(tmp_dict)
 
+        self.R_init_num = len(self.R_init_dict)
         self.R_active_dict = self.R_init_dict
         self.R_unfinished_dict = self.R_init_dict
 
+        # UAV initialization
+        self.init_UAV()
 
-
+    def step_request(self):
+        new_arrived_requests_dict = {i + self.R_id: r for i, r in enumerate(self.R_pending_list[self.t])}  # Obtain newly arrived requests
+        self.R_id += len(self.R_pending_list[self.t])  # Request id update
+        self.R_active_dict.update(new_arrived_requests_dict)  # Add new requests into active request dict
+        self.R_unfinished_dict.update(new_arrived_requests_dict)  # Add new requests into unfinished request dict
 
 
 def idiot_take_action(state):
-    A_list = [(0., 0., 0, 0)] * len(state[2])  # All UAVs stay
+    """
+    Idiot policy that all agents stay still forever
+    Args:
+        state: Environment state
+
+    Returns:
+        Action list
+    """
+    A_list = [(0., 0., 0, 0)] * len(state[2])  # All UAVs stay unmoved
     return A_list
 
 
 def DPD_Env_process(cmd_queue: Queue, data_queue: Queue):
+    """
+    Process the user interaction with the environment.
+    Args:
+        cmd_queue: Communication queue that receives GUI commands
+        data_queue: Communication queue that sends feedback to GUI
+    """
     env_worker = None
     while True:
         (received, data) = cmd_queue.get()
         if received == "start":
             env_type, env_para = data
+
             if env_type == 0:
                 env_worker = DIY_Env(**env_para)
-                s = env_worker.reset()
-                data_queue.put(("Initialized", s))
             elif env_type == 1:
                 env_worker = Dataset_ENV(**env_para)
 
-                pass
+            s = env_worker.reset()
+            data_queue.put(("Initialized", (s, env_worker.W, env_worker.H)))
+
         elif received == "step":
             if env_worker is not None:
                 a = idiot_take_action(env_worker.state)
