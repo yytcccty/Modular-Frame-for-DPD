@@ -46,7 +46,6 @@ class DIY_Env:
         :param depot_num: Depot number
         :param uav_num: UAV number
         :param uav_model: A list containing (velocity, energy_lim) models
-        :param car_num: Car number
         :param seed: Random seed
         :param request_density: Maximum number of new requests per time step
         """
@@ -64,20 +63,44 @@ class DIY_Env:
         self.U_list = []
 
         self.rng = np.random.default_rng(seed)
+        self.t = 0  # System timestep
 
         self.R_density = request_density
-        self.R_init_num = self.rng.integers(0, self.R_density, endpoint=True)  # Initial request number
         self.R_init_dict = dict()  # Initial request dict
         self.R_active_dict = dict()  # Active request dict
         self.R_unfinished_dict = dict()  # Unfinished request dict
-        self.R_id = self.R_init_num  # Provide id for newly generated request
 
-        self.t = 0  # System timestep
+        # Initialization
+        self.init_env()
 
         ####################################
-        self.init_depot()  # Depot initialization
+        # Reward shaping parameters
+        # Waiting construction
+        pass
+        ####################################
 
-        # # Initialize UAVs
+    def init_env(self):
+        self.init_request()  # Request initialization
+        self.init_depot()  # Depot initialization
+        self.init_UAV()  # UAV initialization
+
+    def init_depot(self):
+        """
+        Initialize depot location
+        """
+        self.D_list.extend([(self.rng.uniform(0.0, self.W), self.rng.uniform(0.0, self.H)) for _ in
+                            range(self.D_num)])
+
+    def init_request(self):
+        self.R_init_num = self.rng.integers(0, self.R_density, endpoint=True)  # Initial request number
+        self.R_id = self.R_init_num  # Provide id for newly generated request
+        # Initial request generation
+        self.R_init_dict = {i: self.gen_request() for i in range(self.R_init_num)}
+        # Initially, active requests and unfinished requests are initial requests
+        self.R_active_dict = self.R_init_dict
+        self.R_unfinished_dict = self.R_init_dict
+
+    def init_UAV(self):
         # Divide UAVs of different models into different depots randomly
         tmp = self.D_num * self.U_model_num  # Different categories
         weights = [self.rng.random() for _ in range(tmp)]  # Assign weights for each category
@@ -93,28 +116,12 @@ class DIY_Env:
             for j in range(self.U_model_num):
                 self.U_list.extend([UAV(self.D_list[i], self.U_model[j])] * divide[i][j])  # Generate UAV instance list
 
-        # Initial request generation
-        self.R_init_dict = {i: self.gen_request() for i in range(self.R_init_num)}
-        # Initially, active requests and unfinished requests are initial requests
-        self.R_active_dict = self.R_init_dict
-        self.R_unfinished_dict = self.R_init_dict
-
-        ####################################
-        # Reward shaping parameters
-        pass
-
-    def init_depot(self):
-        """
-        Initialize depot location
-        """
-        self.D_list.extend([(self.rng.uniform(0.0, self.W), self.rng.uniform(0.0, self.H)) for _ in
-                            range(self.D_num)])
-
     def gen_request(self) -> dict:
         """Generate one new request
 
         Returns:
-            Key-value
+
+            A dict which has the following key-value pairs
 
             ("pk_x" -> pickup x coordinate) ("pk_y" -> pickup y coordinate)
 
@@ -316,11 +323,14 @@ class DIY_Env:
 
 
 class Dataset_ENV(DIY_Env):
-    def __init__(self, depot_num: int = 5, uav_num: int = 50, uav_model=None, seed: int = 7513, instance_path=""):
+    def __init__(self, depot_num: int = 5, uav_num: int = 50, uav_model=None, seed: int = 7513,
+                 instance_path: str = ""):
         super().__init__(depot_num=depot_num, uav_num=uav_num, uav_model=uav_model, seed=seed)
+        self.instance_path = instance_path
 
+    def init_env(self):
         data_lines = dict()
-        with open(instance_path, "r", encoding="utf-8") as f:  # Convert .txt instance file into the environment
+        with open(self.instance_path, "r", encoding="utf-8") as f:  # Convert .txt instance file into the environment
             for _ in range(10):  # Read the general information about the instance
                 k, v = f.readline().strip().split(":")
                 data_lines[k.strip()] = v.strip()
@@ -354,43 +364,37 @@ class Dataset_ENV(DIY_Env):
         anchor_lon_max = maxn_lon + (maxn_lon - minn_lon) * 0.05
         anchor_lat_max = maxn_lat + (maxn_lat - minn_lat) * 0.05
 
-        # Redefine the map width and height
+        # Determine the map width and height
         self.W = EARTH_RADIUS * math.cos(math.radians(anchor_lat_min)) * (anchor_lon_max - anchor_lon_min)
         self.H = EARTH_RADIUS * math.radians(anchor_lat_max - anchor_lat_min)
 
-        # Redefine the coordinates of nodes
+        # Infer the coordinates of nodes
         for node in data_lines["NODES"].values():
             node["x"] = EARTH_RADIUS * math.cos(math.radians(anchor_lat_min)) * (node["Longitude"] - anchor_lon_min)
             node["y"] = EARTH_RADIUS * math.radians(node["Latitude"] - anchor_lat_min)
 
-        self.init_depot(data_lines)
-
-    def init_depot(self, data_lines):
-        self.D_list.append((data_lines["NODES"][0]["x"], data_lines["NODES"][0]["y"]))
+        # Depot initialization
+        self.D_list.append((data_lines["NODES"][0]["x"], data_lines["NODES"][0]["y"]))  # NODE 0 is inherently a depot
         self.D_list.extend([(self.rng.uniform(0.0, self.W), self.rng.uniform(0.0, self.H)) for _ in
-                            range(self.D_num - 1)])
+                            range(self.D_num - 1)])  # Generate other depots randomly
+
+        # Request initialization
+        R_now_dict = dict()  # Store the requests
+        R_all_num = int((data_lines["SIZE"] - 1) / 2)  # The number of total requests
+        for i in range(R_all_num):  # Raw request format convert
+            R_now_dict[i] = {
+                "pk_x": data_lines["NODES"][i + 1]["x"],
+                "pk_y": data_lines["NODES"][i + 1]["y"],
+                "pk_start": data_lines["NODES"][i + 1]["TW_start"],
+                "pk_end": data_lines["NODES"][i + 1]["TW_end"],
+                "de_x": data_lines["NODES"][i + 51]["x"],
+                "de_y": data_lines["NODES"][i + 51]["y"],
+                "de_start": data_lines["NODES"][i + 51]["TW_start"],
+                "de_end": data_lines["NODES"][i + 51]["TW_end"],
+            }
 
 
-def get_obs(t, D_list, U_list, R_active_dict) -> list:
-    """
-    Given the environment State, return the observation of each agent
-    Args:
-        t: Time step
-        D_list: Depot list
-        U_list: UAV list
-        R_active_dict: Active request dict
 
-    Returns:
-        A list, list[i] stores i-th agent observation
-
-    """
-    obs_list = []
-    for uav in U_list:
-        ################
-        #   Waiting construction
-        ################
-        pass
-    return obs_list
 
 
 def idiot_take_action(state):
