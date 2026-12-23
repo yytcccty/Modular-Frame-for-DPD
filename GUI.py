@@ -1,10 +1,15 @@
+import os
+import re
+from multiprocessing import Process, Queue, freeze_support
+
+import pyqtgraph as pg
+from PyQt6.QtCore import QThread, pyqtSignal, QObject, QLocale, QSettings
 from PyQt6.QtWidgets import QMainWindow, QApplication, QVBoxLayout, QHBoxLayout, QWidget, QPushButton, QTextEdit, \
     QStatusBar, QDoubleSpinBox, QSpinBox, QLabel, QTabWidget, QFileDialog, QMessageBox
-from PyQt6.QtCore import QThread, pyqtSignal, QObject, QLocale, QSettings
-import pyqtgraph as pg
-from multiprocessing import Process, Queue, freeze_support
+
 from ENV import DPD_Env_process
-import re, os
+
+AUTO_STEP_STATUS = [{"text": "Auto Step", "tip": "Enable Auto Step"}, {"text": "Stop", "tip": "Disable Auto Step"}]
 
 
 class Listener(QObject):
@@ -46,6 +51,7 @@ class Window(QMainWindow):
         ML_l_d_r = QVBoxLayout()
         ML_r = QVBoxLayout()
         ML_r_u = QVBoxLayout()
+        ML_r_m = QHBoxLayout()
         self.ML_r_u_u = QTabWidget()
         ML_r_u_u_tab1_widget = QWidget()
         ML_r_u_u_tab1 = QHBoxLayout(ML_r_u_u_tab1_widget)
@@ -170,9 +176,19 @@ class Window(QMainWindow):
 
         self.button_step = QPushButton("Step")
         self.button_step.setEnabled(False)
-        self.button_step.setFlat(True)
+        self.button_step.setFlat(False)
         self.button_step.setStatusTip("Execute one time step")
-        self.button_step.clicked.connect(self.step_button_clicked, )
+        self.button_step.clicked.connect(self.step_button_clicked)
+
+        self.button_auto_step_status = 0
+        self.button_auto_step = QPushButton(AUTO_STEP_STATUS[self.button_auto_step_status]["text"])
+        self.button_auto_step.setStatusTip(AUTO_STEP_STATUS[self.button_auto_step_status]["tip"])
+        self.button_auto_step.setEnabled(False)
+        self.button_auto_step.setFlat(False)
+        self.button_auto_step.clicked.connect(self.auto_step_button_clicked)
+
+        ML_r_m.addWidget(self.button_step)
+        ML_r_m.addWidget(self.button_auto_step)
 
         self.log = QTextEdit()
         self.log.setReadOnly(True)
@@ -185,7 +201,7 @@ class Window(QMainWindow):
 
         ML_r.addLayout(ML_r_u)
         ML_r.addWidget(self.button_start)
-        ML_r.addWidget(self.button_step)
+        ML_r.addLayout(ML_r_m)
         ML_r.addWidget(self.log)
         ML_r.addWidget(self.button_end)
 
@@ -273,7 +289,7 @@ class Window(QMainWindow):
 
     def core_button_clicked(self):
         self.button_start.setEnabled(not self.button_start.isEnabled())
-        self.button_step.setEnabled(not self.button_step.isEnabled())
+        self.button_auto_step.setEnabled(not self.button_auto_step.isEnabled())
         self.button_end.setEnabled(not self.button_end.isEnabled())
         self.input_bound_w.setReadOnly(not self.input_bound_w.isReadOnly())
         self.input_bound_h.setReadOnly(not self.input_bound_h.isReadOnly())
@@ -336,6 +352,7 @@ class Window(QMainWindow):
                 return
 
         self.core_button_clicked()
+        self.button_step.setEnabled(True)
 
         self.visual_U_id.setRange(0, self.input_U_num.value() - 1)
         self.visual_U_id.setValue(0)
@@ -346,6 +363,13 @@ class Window(QMainWindow):
         self.cmd_queue.put(("step", "NULL"))
         print("Step button clicked")
 
+    def auto_step_button_clicked(self):
+        self.button_auto_step_status = (self.button_auto_step_status + 1) % 2
+        self.button_auto_step.setText(AUTO_STEP_STATUS[self.button_auto_step_status]["text"])
+        self.button_auto_step.setStatusTip(AUTO_STEP_STATUS[self.button_auto_step_status]["tip"])
+        self.button_step.setEnabled(bool(1-self.button_auto_step_status))
+        print("Auto step button clicked")
+
     def instance_button_clicked(self):
         settings = QSettings("HPU", "ModularDPD")
         last_path = settings.value("datasetPath", "")
@@ -354,11 +378,17 @@ class Window(QMainWindow):
         if path:
             settings.setValue("datasetPath", path)
             self.dataset_instance_path = path
-            self.label_dataset_path.setText(f"Instance Directory: {path}")
+            self.label_dataset_path.setText(f"Instance Directory: {os.path.basename(path)}")
         print("Instance selection button clicked")
 
     def end_button_clicked(self):
         self.core_button_clicked()
+        self.button_step.setEnabled(False)
+
+        self.button_auto_step_status = 0
+        self.button_auto_step.setText(AUTO_STEP_STATUS[self.button_auto_step_status]["text"])
+        self.button_auto_step.setStatusTip(AUTO_STEP_STATUS[self.button_auto_step_status]["tip"])
+
         self.cmd_queue.put(("end", "NULL"))
         self.visual_U_button_quit.setEnabled(False)
         self.label_timestep.setText("Time step")
