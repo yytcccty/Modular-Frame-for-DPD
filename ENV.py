@@ -66,6 +66,7 @@ class DIY_Env:
         self.t = 0  # System timestep
 
         self.R_density = request_density
+        self.R_id = 0   # Provide id for newly generated request
         self.R_init_dict = dict()  # Initial request dict
         self.R_active_dict = dict()  # Active request dict
         self.R_unfinished_dict = dict()  # Unfinished request dict
@@ -93,9 +94,9 @@ class DIY_Env:
 
     def init_request(self):
         self.R_init_num = self.rng.integers(0, self.R_density, endpoint=True)  # Initial request number
-        self.R_id = self.R_init_num  # Provide id for newly generated request
         # Initial request generation
         self.R_init_dict = {i: self.gen_request() for i in range(self.R_init_num)}
+        self.R_id = self.R_init_num  # Update R_id
         # Initially, active requests and unfinished requests are initial requests
         self.R_active_dict = self.R_init_dict
         self.R_unfinished_dict = self.R_init_dict
@@ -379,10 +380,10 @@ class Dataset_ENV(DIY_Env):
                             range(self.D_num - 1)])  # Generate other depots randomly
 
         # Request initialization
-        R_now_dict = dict()  # Store the requests
         R_all_num = int((data_lines["SIZE"] - 1) / 2)  # The number of total requests
+        self.R_pending = [[] for _ in range(data_lines["ROUTE-TIME"])]  # Store the dynamic requests (index is the arrival time)
         for i in range(R_all_num):  # Raw request format convert
-            R_now_dict[i] = {
+            tmp_dict = {
                 "pk_x": data_lines["NODES"][i + 1]["x"],
                 "pk_y": data_lines["NODES"][i + 1]["y"],
                 "pk_start": data_lines["NODES"][i + 1]["TW_start"],
@@ -392,6 +393,16 @@ class Dataset_ENV(DIY_Env):
                 "de_start": data_lines["NODES"][i + 51]["TW_start"],
                 "de_end": data_lines["NODES"][i + 51]["TW_end"],
             }
+
+            if tmp_dict["pk_start"] == 0:   # Take the requests with pickup start time = 0 as the initial ones
+                self.R_init_dict[self.R_id] = tmp_dict
+                self.R_id += 1
+            else:
+                # Take the remain requests as the dynamic ones with random arrival time
+                self.R_pending[self.rng.integers(1, tmp_dict["pk_start"], endpoint=True)].append(tmp_dict)
+
+        self.R_active_dict = self.R_init_dict
+        self.R_unfinished_dict = self.R_init_dict
 
 
 
