@@ -2,7 +2,8 @@ import math
 import numpy as np
 from multiprocessing import Queue
 
-EARTH_RADIUS = 6371000 # Earth radius in meter
+EARTH_RADIUS = 6371000  # Earth radius in meter
+
 
 class UAV:
     def __init__(self, init_cord: tuple[float, float], uav_para: tuple[float, float]):
@@ -74,8 +75,7 @@ class DIY_Env:
         self.t = 0  # System timestep
 
         ####################################
-        self.init_depot()   # Depot initialization
-
+        self.init_depot()  # Depot initialization
 
         # # Initialize UAVs
         # Divide UAVs of different models into different depots randomly
@@ -320,19 +320,19 @@ class Dataset_ENV(DIY_Env):
         super().__init__(depot_num=depot_num, uav_num=uav_num, uav_model=uav_model, seed=seed)
 
         data_lines = dict()
-        with open(instance_path, "r", encoding="utf-8") as f:   # Convert .txt instance file into the environment
-            for _ in range(10): # Read the general information about the instance
+        with open(instance_path, "r", encoding="utf-8") as f:  # Convert .txt instance file into the environment
+            for _ in range(10):  # Read the general information about the instance
                 k, v = f.readline().strip().split(":")
                 data_lines[k.strip()] = v.strip()
 
-            if f.readline().strip() != "NODES": # Process the 11th "NODE" line
+            if f.readline().strip() != "NODES":  # Process the 11th "NODE" line
                 raise ValueError("Illegal instance format")
 
             data_lines["SIZE"] = int(data_lines["SIZE"])
             data_lines["ROUTE-TIME"] = int(data_lines["ROUTE-TIME"])
             data_lines["NODES"] = dict()
 
-            for _ in range(data_lines["SIZE"]): # Get the raw information of NODES
+            for _ in range(data_lines["SIZE"]):  # Get the raw information of NODES
                 tmp_list = f.readline().strip().split(" ")
                 data_lines["NODES"][int(tmp_list[0])] = {
                     "Latitude": float(tmp_list[1]),
@@ -343,8 +343,8 @@ class Dataset_ENV(DIY_Env):
                     "de_pair": int(tmp_list[8]),
                 }
 
-        minn_lat = min(node["Latitude"] for node in data_lines["NODES"].values())   # Min latitude of all nodes
-        maxn_lat = max(node["Latitude"] for node in data_lines["NODES"].values())   # Max latitude of all nodes
+        minn_lat = min(node["Latitude"] for node in data_lines["NODES"].values())  # Min latitude of all nodes
+        maxn_lat = max(node["Latitude"] for node in data_lines["NODES"].values())  # Max latitude of all nodes
         minn_lon = min(node["Longitude"] for node in data_lines["NODES"].values())  # Min longitude of all nodes
         maxn_lon = max(node["Longitude"] for node in data_lines["NODES"].values())  # Max longitude of all nodes
 
@@ -369,10 +369,6 @@ class Dataset_ENV(DIY_Env):
         self.D_list.append((data_lines["NODES"][0]["x"], data_lines["NODES"][0]["y"]))
         self.D_list.extend([(self.rng.uniform(0.0, self.W), self.rng.uniform(0.0, self.H)) for _ in
                             range(self.D_num - 1)])
-
-
-
-
 
 
 def get_obs(t, D_list, U_list, R_active_dict) -> list:
