@@ -1,8 +1,74 @@
 import math
 import numpy as np
+import os
+import requests
+from io import BytesIO
+from PIL import Image
 from multiprocessing import Queue
 
+
+
+
 EARTH_RADIUS = 6371000  # Earth radius in meter
+
+
+def get_bg_pic(lon_min: float, lon_max: float, lat_min: float, lat_max: float, zoom: int=16):
+    """
+    Get the background picture
+    :param lon_min: Minimum longitude of the map (in degree)
+    :param lon_max: Maximum longitude of the map (in degree)
+    :param lat_min: Minimum latitude of the map (in degree)
+    :param lat_max: Maximum latitude of the map (in degree)
+    :param zoom: Mercator map resolution parameter
+    :param tile_res: Tile resolution parameter
+    :return: System path of the background picture
+    """
+    dir_path = "./BgMapPic" # Background picture storage directory
+    os.makedirs(dir_path, exist_ok=True)    # Make sure the directory exists
+    # The file name of the background picture
+    file_name = f"{lon_min:.6f}_{lon_max:.6f}_{lat_min:.6f}_{lat_max:.6f}_z{zoom}".replace(".", "p") + ".png"
+    pic_path = os.path.join(dir_path, file_name)
+
+    if not os.path.exists(pic_path):    # If no cached area picture
+        tile_res = 256  # Service provider standard
+        lat_min_rad = math.radians(lat_min)
+        lat_max_rad = math.radians(lat_max)
+        res = 2 ** zoom # Resolution is (res * res)
+        lon_min_index = int((lon_min - 180) / 360 * res) # Index of tiles of the min longitude
+        lon_max_index = int((lon_max + 180) / 360 * res) # Index of tiles of the max longitude
+        # Index of tiles of the min latitude based on Mercator projection
+        # In Mercator projection, y starts from near the North Pole to near the South Pole, which is contrary to latitude
+        lat_min_index = int((1.0 - (math.asinh(math.tan(lat_max_rad))) / math.pi) * res)
+        # Index of tiles of the max latitude based on Mercator projection
+        lat_max_index = int((1.0 - (math.asinh(math.tan(lat_min_rad))) / math.pi) * res)
+
+        # Each tile has (256 * 256) resolution in the background picture
+        pic = Image.new("RGB", ((lon_max_index - lon_min_index + 1) * tile_res, (lat_max_index - lat_min_index + 1) * tile_res))
+
+        for x in range(lon_min_index, lon_max_index + 1):
+            for y in range(lat_min_index, lat_max_index + 1):
+                piece = get_tile(zoom, x, y)
+                pic.paste(piece, ((x - lon_min_index) * tile_res, (y - lat_min_index) * tile_res))
+
+        pic.save(pic_path)
+
+    return pic_path
+
+def get_tile(zoom, x, y):
+    """
+    Get the tile at a zoom level from Esri (www.esri.com)
+    :param zoom: Mercator map resolution parameter
+    :param x: X-index of the tile
+    :param y: Y-index of the tile
+    :return:
+    """
+    # Request tile pictures from ArcGIS server
+    source_URL = f"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{zoom}/{y}/{x}"
+    my_header = {"User-Agent": "AcademicFigureDrawing (26032379r@connect.polyu.hk)"}
+    resp = requests.get(source_URL, headers=my_header, timeout=15)
+    resp.raise_for_status()
+    tile_pic = Image.open(BytesIO(resp.content))
+    return tile_pic
 
 
 class UAV:
@@ -431,6 +497,9 @@ class Dataset_ENV(DIY_Env):
 
         # UAV initialization
         self.init_UAV()
+
+        # Map background figure obtain
+        self.bg_pic_path = get_bg_pic(map_lon_min, map_lon_max, map_lat_min, map_lat_max)
 
     def step_request(self):
         new_arrived_requests_dict = {i + self.R_id: r for i, r in
