@@ -63,7 +63,8 @@ class DIY_Env:
         self.U_list = []
 
         self.rng = np.random.default_rng(seed)
-        self.t = 0  # System timestep
+        self.t = 0  # Environment timestep
+        self.T_horizon = 31536000  # Environment maximum timestep
 
         self.R_density = request_density
         self.R_id = 0  # Provide id for newly generated request
@@ -192,6 +193,8 @@ class DIY_Env:
         :return: rewards, next state
         """
         self.t += 1  # Time step incremented by 1
+        if self.t > self.T_horizon:  # If exceed the environment timestep limit
+            return "Exceed", self.T_horizon
 
         ###############
         reward = 0.  # Reward
@@ -377,15 +380,17 @@ class Dataset_ENV(DIY_Env):
         minn_lon = min(node["Longitude"] for node in data_lines["NODES"].values())  # Min longitude of all nodes
         maxn_lon = max(node["Longitude"] for node in data_lines["NODES"].values())  # Max longitude of all nodes
 
-        # Anchor the scope of 2D map
+        # Determine the geography scope of the map
         map_lon_min = minn_lon - (maxn_lon - minn_lon) * 0.05
         map_lat_min = minn_lat - (maxn_lat - minn_lat) * 0.05
         map_lon_max = maxn_lon + (maxn_lon - minn_lon) * 0.05
         map_lat_max = maxn_lat + (maxn_lat - minn_lat) * 0.05
 
-        # Determine the map width and height
+        # Determine the 2D map width and height
         self.W = EARTH_RADIUS * math.cos(math.radians(map_lat_min)) * (map_lon_max - map_lon_min)
         self.H = EARTH_RADIUS * math.radians(map_lat_max - map_lat_min)
+
+        self.T_horizon = data_lines["ROUTE-TIME"]  # Record the time horizon
 
         # Infer the coordinates of nodes
         for node in data_lines["NODES"].values():
@@ -399,8 +404,8 @@ class Dataset_ENV(DIY_Env):
 
         # Request initialization
         R_all_num = int((data_lines["SIZE"] - 1) / 2)  # The number of total requests
-        self.R_pending_list = [[] for _ in range(
-            data_lines["ROUTE-TIME"])]  # Store the dynamic requests (index is the arrival time)
+        # Store the dynamic requests (index is the arrival time)
+        self.R_pending_list = [[] for _ in range(data_lines["ROUTE-TIME"])]
         for i in range(R_all_num):  # Raw request format convert
             tmp_dict = {
                 "pk_x": data_lines["NODES"][i + 1]["x"],
@@ -428,7 +433,8 @@ class Dataset_ENV(DIY_Env):
         self.init_UAV()
 
     def step_request(self):
-        new_arrived_requests_dict = {i + self.R_id: r for i, r in enumerate(self.R_pending_list[self.t])}  # Obtain newly arrived requests
+        new_arrived_requests_dict = {i + self.R_id: r for i, r in
+                                     enumerate(self.R_pending_list[self.t])}  # Obtain newly arrived requests
         self.R_id += len(self.R_pending_list[self.t])  # Request id update
         self.R_active_dict.update(new_arrived_requests_dict)  # Add new requests into active request dict
         self.R_unfinished_dict.update(new_arrived_requests_dict)  # Add new requests into unfinished request dict
@@ -472,7 +478,10 @@ def DPD_Env_process(cmd_queue: Queue, data_queue: Queue):
             if env_worker is not None:
                 a = idiot_take_action(env_worker.state)
                 r, s = env_worker.step(a)
-                data_queue.put(("Stepped", (r, s)))
+                if r == "Exceed":
+                    data_queue.put(("Exceed", s))
+                else:
+                    data_queue.put(("Stepped", (r, s)))
             else:
                 data_queue.put(("Error", "Uninitialized Env Worker"))
         elif received == "end":
