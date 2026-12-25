@@ -6,9 +6,7 @@ from io import BytesIO
 from PIL import Image
 from multiprocessing import Queue
 
-
-
-
+MAP_PADDING = 0.05  # Padding value of the map drawing
 EARTH_RADIUS = 6371000  # Earth radius in meter
 
 
@@ -22,15 +20,15 @@ def get_bg_pic(lon_min: float, lon_max: float, lat_min: float, lat_max: float, z
     :param zoom: Mercator map resolution parameter
     :return: System path of the background picture
     """
-    dir_path = "./BgMapPic" # Background picture storage directory
+    dir_path = f"./Images/Background/MapPic/z{zoom}" # Background picture storage directory
     os.makedirs(dir_path, exist_ok=True)    # Make sure the directory exists
-    # The map geography scope considering 5% padding (default padding of pyqtgraph range setting)
-    map_min_lon = lon_min - (lon_max - lon_min) * 0.05
-    map_max_lon = lon_max + (lon_max - lon_min) * 0.05
-    map_min_lat = lat_min - (lat_max - lat_min) * 0.05
-    map_max_lat = lat_max + (lat_max - lat_min) * 0.05
+    # The map geography scope considering padding
+    map_min_lon = lon_min - (lon_max - lon_min) * MAP_PADDING
+    map_max_lon = lon_max + (lon_max - lon_min) * MAP_PADDING
+    map_min_lat = lat_min - (lat_max - lat_min) * MAP_PADDING
+    map_max_lat = lat_max + (lat_max - lat_min) * MAP_PADDING
     # The file name of the background picture
-    file_name = f"{map_min_lon:.6f}_{map_max_lon:.6f}_{map_min_lat:.6f}_{map_max_lat:.6f}_z{zoom}".replace(".", "p") + ".png"
+    file_name = f"{map_min_lon:.6f}_{map_max_lon:.6f}_{map_min_lat:.6f}_{map_max_lat:.6f}".replace(".", "p") + ".png"
     pic_path = os.path.join(dir_path, file_name)
 
     if not os.path.exists(pic_path):    # If no cached area picture
@@ -66,13 +64,20 @@ def get_tile(zoom, x, y):
     :param y: Y-index of the tile
     :return:
     """
-    # Request tile pictures from ArcGIS server
+    dir_path = f"./Images/Background/TilePic/z{zoom}"    # Tile picture storage directory
+    os.makedirs(dir_path, exist_ok=True)    # Make sure the directory exists
+    tile_path = os.path.join(dir_path, f"x{x}y{y}.png") # The path of the request tile picture
+    if os.path.exists(tile_path):
+        return Image.open(tile_path)
+
+    # ArcGIS server URL
     source_URL = f"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{zoom}/{y}/{x}"
     my_header = {"User-Agent": "AcademicFigureDrawing (26032379r@connect.polyu.hk)"}
-    print(f"Getting tile at {source_URL}")
-    resp = requests.get(source_URL, headers=my_header, timeout=15)
+    print(f"Getting tile at {source_URL}...")
+    resp = requests.get(source_URL, headers=my_header, timeout=15)  # Request tile pictures from ArcGIS server
     resp.raise_for_status()
     tile_pic = Image.open(BytesIO(resp.content))
+    tile_pic.save(tile_path)    # Save the tile picture
     return tile_pic
 
 
@@ -453,6 +458,8 @@ class Dataset_ENV(DIY_Env):
         maxn_lat = max(node["Latitude"] for node in data_lines["NODES"].values())  # Max latitude of all nodes
         minn_lon = min(node["Longitude"] for node in data_lines["NODES"].values())  # Min longitude of all nodes
         maxn_lon = max(node["Longitude"] for node in data_lines["NODES"].values())  # Max longitude of all nodes
+        print(f"Map geography scope: longitude: {minn_lon}~{maxn_lon}, latitude: {minn_lat}~{maxn_lat}")
+        print(f"Map geography span: longitude: {maxn_lon - minn_lon}, latitude: {maxn_lat - minn_lat}")
 
         # Determine the 2D map width and height (padding is not considered here)
         self.W = EARTH_RADIUS * math.cos(math.radians(minn_lat)) * (maxn_lon - minn_lon)

@@ -4,11 +4,11 @@ from multiprocessing import Process, Queue, freeze_support
 from PIL import Image
 import numpy as np
 import pyqtgraph as pg
-from PyQt6.QtCore import QThread, pyqtSignal, QObject, QLocale, QSettings, QTimer
+from PyQt6.QtCore import QThread, pyqtSignal, QObject, QLocale, QSettings, QTimer, Qt
 from PyQt6.QtWidgets import QMainWindow, QApplication, QVBoxLayout, QHBoxLayout, QWidget, QPushButton, QTextEdit, \
-    QStatusBar, QDoubleSpinBox, QSpinBox, QLabel, QTabWidget, QFileDialog, QMessageBox
+    QStatusBar, QDoubleSpinBox, QSpinBox, QLabel, QTabWidget, QFileDialog, QMessageBox, QDialog
 
-from ENV import DPD_Env_process
+from ENV import DPD_Env_process, MAP_PADDING
 
 # Auto step button control
 AUTO_STEP_STATUS = [{"text": "Auto Step", "tip": "Enable Auto Step"}, {"text": "Stop", "tip": "Disable Auto Step"}]
@@ -29,7 +29,7 @@ PLOT_REQUEST_HOOKED_LINE_COLOR = "b"  # Hooked request line (between correspondi
 PLOT_REQUEST_FOCUSED_LINE_COLOR = "b"  # Line color in focused mode
 
 
-class Listener(QObject):
+class Listener(QObject):    # The class that monitors the data returned from the process
     received = pyqtSignal(tuple)
 
     def __init__(self, data_queue: Queue):
@@ -47,6 +47,19 @@ class Listener(QObject):
 
     def stop(self):
         self._is_running = False
+
+class BlockDialog(QDialog): # Dialog class that blocks the whole application
+    def __init__(self, parent, info):
+        super().__init__(parent)
+        self.setWindowTitle("Waiting")
+        self.setWindowModality(Qt.WindowModality.ApplicationModal)
+        self.setFixedSize(300,120)
+        self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowCloseButtonHint)  # Remove the close button in the title bar
+
+        dialog_layout = QVBoxLayout(self)
+        info_label = QLabel(info)
+        info_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        dialog_layout.addWidget(info_label)
 
 
 class Window(QMainWindow):
@@ -152,8 +165,7 @@ class Window(QMainWindow):
         self.data_queue = Queue()
         self.cmd_queue = Queue()
 
-        self.plot_graph = pg.GraphicsLayoutWidget(show=True)
-        self.plot_graph.setBackground("w")
+        self.dialog_start_block = None
 
         self.visual_U_id = QSpinBox()
         self.visual_U_id.setStatusTip("Set the UAV viewpoint ID (0 ~ (UAV number-1))")
@@ -180,12 +192,19 @@ class Window(QMainWindow):
         ML_l_d.addLayout(ML_l_d_l)
         ML_l_d.addLayout(ML_l_d_r)
 
+        self.plot_graph = pg.GraphicsLayoutWidget(show=True)
+        self.plot_graph.setBackground("w")
+
         ML_l.addWidget(self.plot_graph)
         ML_l.addLayout(ML_l_d)
 
         self.canvas = self.plot_graph.addPlot()
         self.canvas.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
         self.canvas.showGrid(x=True, y=True, alpha=0.1)
+
+        self.pic_bg = pg.ImageItem()
+        self.pic_bg.setZValue(-10)
+
         self.scatter_D = pg.ScatterPlotItem(
             size=PLOT_DEPOT_SIZE,
             pen=pg.mkPen(PLOT_DEPOT_PEN_COLOR),
@@ -212,6 +231,7 @@ class Window(QMainWindow):
         self.line_focused = pg.PlotDataItem(
             connect='pairs',
             pen=pg.mkPen(PLOT_REQUEST_FOCUSED_LINE_COLOR, style=pg.QtCore.Qt.PenStyle.DashLine), )
+        self.canvas.addItem(self.pic_bg)
         self.canvas.addItem(self.scatter_D)
         self.canvas.addItem(self.scatter_U)
         self.canvas.addItem(self.line_unhooked)
@@ -309,27 +329,33 @@ class Window(QMainWindow):
         desc, detail = item
         if desc == "Initialized":
             (t, self.D_list, self.U_list, self.R_dict), width, height, bg_desc = detail
-            self.canvas.setXRange(0, width)
-            self.canvas.setYRange(0, height)
-            x_min, x_max = self.canvas.viewRange()[0]
-            y_min, y_max = self.canvas.viewRange()[1]
-            self.canvas.getViewBox().setLimits(
-                minXRange=x_min,
-                maxXRange=x_max,
-                minYRange=y_min,
-                maxYRange=y_max,
+            x_min = -width * MAP_PADDING
+            x_max = width * (1 + MAP_PADDING)
+            y_min = -height * MAP_PADDING
+            y_max = height * (1 + MAP_PADDING)
+            tmp_vb = self.canvas.getViewBox()
+            tmp_vb.setLimits(
                 xMin=x_min,
                 xMax=x_max,
                 yMin=y_min,
                 yMax=y_max,
+                maxXRange=x_max - x_min,
+                maxYRange=y_max - y_min,
             )
+            # tmp_vb.setAspectLocked(True, (x_max - x_min) / (y_max - y_min))
+            self.canvas.setXRange(0, width, padding=MAP_PADDING)
+            self.canvas.setYRange(0, height, padding=MAP_PADDING)
             if bg_desc is not None: # Need to set the background picture according to the given path
+                self.canvas.showGrid(x=False, y=False)
                 # np.flipud: invert the first axis (row axis) of the image nparray since the drawing Y axis points upwards while the Image Y axis points downwards
+                bg_nparray = np.flipud(np.array(Image.open(bg_desc)))
                 # axisOrder='row-major': pyqtgraph processes image as (column, row, ...) while Image processes image as (row, column, ...)
-                bg_item = pg.ImageItem(np.flipud(np.array(Image.open(bg_desc))), axisOrder='row-major')
-                bg_item.setRect(x_min, y_min, x_max - x_min, y_max - y_min)
-                bg_item.setZValue(-10)
-                self.canvas.addItem(bg_item)
+                self.pic_bg.setImage(bg_nparray, axisOrder="row-major")
+                self.pic_bg.setRect(x_min, y_min, x_max - x_min, y_max - y_min)
+                self.pic_bg.setZValue(-10)
+            else:
+                self.pic_bg.clear()
+                self.canvas.showGrid(x=True, y=True, alpha=0.1)
             self.scatter_U.setOpacity(1.0)
             self.line_hooked.setAlpha(1.0, auto=False)
             self.line_focused.setAlpha(0, auto=False)
@@ -337,6 +363,7 @@ class Window(QMainWindow):
             self.plot_U_R()
 
             self.label_timestep.setText(f"Time step: {t}")
+            self.dialog_start_block.close()
             self.log.append("Environment Initialized")
         elif desc == "Exceed":
             self.log.append(f"Time horizon reached ({detail} steps)")
@@ -426,6 +453,8 @@ class Window(QMainWindow):
         self.visual_U_id.setRange(0, self.input_U_num.value() - 1)
         self.visual_U_id.setValue(0)
 
+        self.dialog_start_block = BlockDialog(self, "Obtaining the background image")
+        self.dialog_start_block.show()
         self.cmd_queue.put(("start", self.get_init_input()))
 
     def step_button_clicked(self):
