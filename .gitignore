@@ -5,4 +5,4 @@
 # ignore .zip file
 *.zip
 # ignore BgMapPic folder
-/BgMapPic/
+/Images/
