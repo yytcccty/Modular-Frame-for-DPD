@@ -1,7 +1,8 @@
 import os
 import re
 from multiprocessing import Process, Queue, freeze_support
-
+from PIL import Image
+import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import QThread, pyqtSignal, QObject, QLocale, QSettings, QTimer
 from PyQt6.QtWidgets import QMainWindow, QApplication, QVBoxLayout, QHBoxLayout, QWidget, QPushButton, QTextEdit, \
@@ -307,9 +308,14 @@ class Window(QMainWindow):
     def data_received(self, item):
         desc, detail = item
         if desc == "Initialized":
-            (t, self.D_list, self.U_list, self.R_dict), width, height = detail
+            (t, self.D_list, self.U_list, self.R_dict), width, height, bg_desc = detail
             self.canvas.setXRange(0, width)
             self.canvas.setYRange(0, height)
+            if bg_desc is not None:
+                bg_item = pg.ImageItem(np.array(Image.open(bg_desc)))
+                bg_item.setRect(0, 0, width, height)
+                bg_item.setZValue(-10)
+                self.canvas.addItem(bg_item)
             self.scatter_U.setOpacity(1.0)
             self.line_hooked.setAlpha(1.0, auto=False)
             self.line_focused.setAlpha(0, auto=False)

@@ -20,7 +20,6 @@ def get_bg_pic(lon_min: float, lon_max: float, lat_min: float, lat_max: float, z
     :param lat_min: Minimum latitude of the map (in degree)
     :param lat_max: Maximum latitude of the map (in degree)
     :param zoom: Mercator map resolution parameter
-    :param tile_res: Tile resolution parameter
     :return: System path of the background picture
     """
     dir_path = "./BgMapPic" # Background picture storage directory
@@ -34,7 +33,7 @@ def get_bg_pic(lon_min: float, lon_max: float, lat_min: float, lat_max: float, z
         lat_min_rad = math.radians(lat_min)
         lat_max_rad = math.radians(lat_max)
         res = 2 ** zoom # Resolution is (res * res)
-        lon_min_index = int((lon_min - 180) / 360 * res) # Index of tiles of the min longitude
+        lon_min_index = int((lon_min + 180) / 360 * res) # Index of tiles of the min longitude
         lon_max_index = int((lon_max + 180) / 360 * res) # Index of tiles of the max longitude
         # Index of tiles of the min latitude based on Mercator projection
         # In Mercator projection, y starts from near the North Pole to near the South Pole, which is contrary to latitude
@@ -47,6 +46,7 @@ def get_bg_pic(lon_min: float, lon_max: float, lat_min: float, lat_max: float, z
 
         for x in range(lon_min_index, lon_max_index + 1):
             for y in range(lat_min_index, lat_max_index + 1):
+                print(f"Getting tile of {x - lon_min_index}/{lon_max_index - lon_min_index}, {y - lat_min_index}/{lat_max_index - lat_min_index}")
                 piece = get_tile(zoom, x, y)
                 pic.paste(piece, ((x - lon_min_index) * tile_res, (y - lat_min_index) * tile_res))
 
@@ -65,6 +65,7 @@ def get_tile(zoom, x, y):
     # Request tile pictures from ArcGIS server
     source_URL = f"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{zoom}/{y}/{x}"
     my_header = {"User-Agent": "AcademicFigureDrawing (26032379r@connect.polyu.hk)"}
+    print(f"Getting tile at {source_URL}")
     resp = requests.get(source_URL, headers=my_header, timeout=15)
     resp.raise_for_status()
     tile_pic = Image.open(BytesIO(resp.content))
@@ -137,6 +138,8 @@ class DIY_Env:
         self.R_init_dict = dict()  # Initial request dict
         self.R_active_dict = dict()  # Active request dict (unhooked ones)
         self.R_unfinished_dict = dict()  # Unfinished request dict (unhooked and hooked but miss-hooked ones)
+
+        self.bg_pic_path = None # Mark the background picture path
 
         # Initialization
         self.init_env()
@@ -541,7 +544,7 @@ def DPD_Env_process(cmd_queue: Queue, data_queue: Queue):
                 env_worker = Dataset_ENV(**env_para)
 
             s = env_worker.reset()
-            data_queue.put(("Initialized", (s, env_worker.W, env_worker.H)))
+            data_queue.put(("Initialized", (s, env_worker.W, env_worker.H, env_worker.bg_pic_path)))
 
         elif received == "step":
             if env_worker is not None:
