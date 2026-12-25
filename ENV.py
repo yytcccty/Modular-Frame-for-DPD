@@ -12,7 +12,7 @@ from multiprocessing import Queue
 EARTH_RADIUS = 6371000  # Earth radius in meter
 
 
-def get_bg_pic(lon_min: float, lon_max: float, lat_min: float, lat_max: float, zoom: int=16):
+def get_bg_pic(lon_min: float, lon_max: float, lat_min: float, lat_max: float, zoom: int=14):
     """
     Get the background picture
     :param lon_min: Minimum longitude of the map (in degree)
@@ -24,8 +24,13 @@ def get_bg_pic(lon_min: float, lon_max: float, lat_min: float, lat_max: float, z
     """
     dir_path = "./BgMapPic" # Background picture storage directory
     os.makedirs(dir_path, exist_ok=True)    # Make sure the directory exists
+    # The map geography scope considering 5% padding (default padding of pyqtgraph range setting)
+    map_min_lon = lon_min - (lon_max - lon_min) * 0.05
+    map_max_lon = lon_max + (lon_max - lon_min) * 0.05
+    map_min_lat = lat_min - (lat_max - lat_min) * 0.05
+    map_max_lat = lat_max + (lat_max - lat_min) * 0.05
     # The file name of the background picture
-    file_name = f"{lon_min:.6f}_{lon_max:.6f}_{lat_min:.6f}_{lat_max:.6f}_z{zoom}".replace(".", "p") + ".png"
+    file_name = f"{map_min_lon:.6f}_{map_max_lon:.6f}_{map_min_lat:.6f}_{map_max_lat:.6f}_z{zoom}".replace(".", "p") + ".png"
     pic_path = os.path.join(dir_path, file_name)
 
     if not os.path.exists(pic_path):    # If no cached area picture
@@ -35,11 +40,10 @@ def get_bg_pic(lon_min: float, lon_max: float, lat_min: float, lat_max: float, z
         res = 2 ** zoom # Resolution is (res * res)
         lon_min_index = int((lon_min + 180) / 360 * res) # Index of tiles of the min longitude
         lon_max_index = int((lon_max + 180) / 360 * res) # Index of tiles of the max longitude
-        # Index of tiles of the min latitude based on Mercator projection
+        # Index of tiles of the min and the max latitude based on Mercator projection
         # In Mercator projection, y starts from near the North Pole to near the South Pole, which is contrary to latitude
-        lat_min_index = int((1.0 - (math.asinh(math.tan(lat_max_rad))) / math.pi) * res)
-        # Index of tiles of the max latitude based on Mercator projection
-        lat_max_index = int((1.0 - (math.asinh(math.tan(lat_min_rad))) / math.pi) * res)
+        lat_min_index = int((1.0 - (math.asinh(math.tan(lat_max_rad))) / math.pi) / 2 * res)
+        lat_max_index = int((1.0 - (math.asinh(math.tan(lat_min_rad))) / math.pi) / 2 * res)
 
         # Each tile has (256 * 256) resolution in the background picture
         pic = Image.new("RGB", ((lon_max_index - lon_min_index + 1) * tile_res, (lat_max_index - lat_min_index + 1) * tile_res))
@@ -444,27 +448,22 @@ class Dataset_ENV(DIY_Env):
                     "de_pair": int(tmp_list[8]),
                 }
 
+        # Determine the map geography scope
         minn_lat = min(node["Latitude"] for node in data_lines["NODES"].values())  # Min latitude of all nodes
         maxn_lat = max(node["Latitude"] for node in data_lines["NODES"].values())  # Max latitude of all nodes
         minn_lon = min(node["Longitude"] for node in data_lines["NODES"].values())  # Min longitude of all nodes
         maxn_lon = max(node["Longitude"] for node in data_lines["NODES"].values())  # Max longitude of all nodes
 
-        # Determine the geography scope of the map
-        map_lon_min = minn_lon - (maxn_lon - minn_lon) * 0.05
-        map_lat_min = minn_lat - (maxn_lat - minn_lat) * 0.05
-        map_lon_max = maxn_lon + (maxn_lon - minn_lon) * 0.05
-        map_lat_max = maxn_lat + (maxn_lat - minn_lat) * 0.05
-
-        # Determine the 2D map width and height
-        self.W = EARTH_RADIUS * math.cos(math.radians(map_lat_min)) * (map_lon_max - map_lon_min)
-        self.H = EARTH_RADIUS * math.radians(map_lat_max - map_lat_min)
+        # Determine the 2D map width and height (padding is not considered here)
+        self.W = EARTH_RADIUS * math.cos(math.radians(minn_lat)) * (maxn_lon - minn_lon)
+        self.H = EARTH_RADIUS * math.radians(maxn_lat - minn_lat)
 
         self.T_horizon = data_lines["ROUTE-TIME"]  # Record the time horizon
 
         # Infer the coordinates of nodes
         for node in data_lines["NODES"].values():
-            node["x"] = EARTH_RADIUS * math.cos(math.radians(map_lat_min)) * (node["Longitude"] - map_lon_min)
-            node["y"] = EARTH_RADIUS * math.radians(node["Latitude"] - map_lat_min)
+            node["x"] = EARTH_RADIUS * math.cos(math.radians(minn_lat)) * (node["Longitude"] - minn_lon)
+            node["y"] = EARTH_RADIUS * math.radians(node["Latitude"] - minn_lat)
 
         # Depot initialization
         self.D_list.append((data_lines["NODES"][0]["x"], data_lines["NODES"][0]["y"]))  # NODE 0 is inherently a depot
@@ -502,7 +501,7 @@ class Dataset_ENV(DIY_Env):
         self.init_UAV()
 
         # Map background figure obtain
-        self.bg_pic_path = get_bg_pic(map_lon_min, map_lon_max, map_lat_min, map_lat_max)
+        self.bg_pic_path = get_bg_pic(minn_lon, maxn_lon, minn_lat, maxn_lat)
 
     def step_request(self):
         new_arrived_requests_dict = {i + self.R_id: r for i, r in

@@ -311,9 +311,23 @@ class Window(QMainWindow):
             (t, self.D_list, self.U_list, self.R_dict), width, height, bg_desc = detail
             self.canvas.setXRange(0, width)
             self.canvas.setYRange(0, height)
-            if bg_desc is not None:
-                bg_item = pg.ImageItem(np.array(Image.open(bg_desc)))
-                bg_item.setRect(0, 0, width, height)
+            x_min, x_max = self.canvas.viewRange()[0]
+            y_min, y_max = self.canvas.viewRange()[1]
+            self.canvas.getViewBox().setLimits(
+                minXRange=x_min,
+                maxXRange=x_max,
+                minYRange=y_min,
+                maxYRange=y_max,
+                xMin=x_min,
+                xMax=x_max,
+                yMin=y_min,
+                yMax=y_max,
+            )
+            if bg_desc is not None: # Need to set the background picture according to the given path
+                # np.flipud: invert the first axis (row axis) of the image nparray since the drawing Y axis points upwards while the Image Y axis points downwards
+                # axisOrder='row-major': pyqtgraph processes image as (column, row, ...) while Image processes image as (row, column, ...)
+                bg_item = pg.ImageItem(np.flipud(np.array(Image.open(bg_desc))), axisOrder='row-major')
+                bg_item.setRect(x_min, y_min, x_max - x_min, y_max - y_min)
                 bg_item.setZValue(-10)
                 self.canvas.addItem(bg_item)
             self.scatter_U.setOpacity(1.0)
