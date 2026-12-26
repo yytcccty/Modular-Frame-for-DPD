@@ -6,7 +6,7 @@ import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import QThread, pyqtSignal, QObject, QLocale, QSettings, QTimer, Qt
 from PyQt6.QtWidgets import QMainWindow, QApplication, QVBoxLayout, QHBoxLayout, QWidget, QPushButton, QTextEdit, \
-    QStatusBar, QDoubleSpinBox, QSpinBox, QLabel, QTabWidget, QFileDialog, QMessageBox, QDialog
+    QStatusBar, QDoubleSpinBox, QSpinBox, QLabel, QTabWidget, QFileDialog, QMessageBox, QDialog, QSizePolicy
 
 from ENV import DPD_Env_process, MAP_PADDING
 
@@ -333,6 +333,7 @@ class Window(QMainWindow):
             x_max = width * (1 + MAP_PADDING)
             y_min = -height * MAP_PADDING
             y_max = height * (1 + MAP_PADDING)
+
             tmp_vb = self.canvas.getViewBox()
             tmp_vb.setLimits(
                 xMin=x_min,
@@ -342,9 +343,9 @@ class Window(QMainWindow):
                 maxXRange=x_max - x_min,
                 maxYRange=y_max - y_min,
             )
-            # tmp_vb.setAspectLocked(True, (x_max - x_min) / (y_max - y_min))
             self.canvas.setXRange(0, width, padding=MAP_PADDING)
             self.canvas.setYRange(0, height, padding=MAP_PADDING)
+
             if bg_desc is not None: # Need to set the background picture according to the given path
                 self.canvas.showGrid(x=False, y=False)
                 # np.flipud: invert the first axis (row axis) of the image nparray since the drawing Y axis points upwards while the Image Y axis points downwards
@@ -353,9 +354,11 @@ class Window(QMainWindow):
                 self.pic_bg.setImage(bg_nparray, axisOrder="row-major")
                 self.pic_bg.setRect(x_min, y_min, x_max - x_min, y_max - y_min)
                 self.pic_bg.setZValue(-10)
+
             else:
                 self.pic_bg.clear()
                 self.canvas.showGrid(x=True, y=True, alpha=0.1)
+
             self.scatter_U.setOpacity(1.0)
             self.line_hooked.setAlpha(1.0, auto=False)
             self.line_focused.setAlpha(0, auto=False)
