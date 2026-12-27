@@ -482,8 +482,6 @@ class Dataset_ENV(DIY_Env):
         # Store the dynamic requests (index is the arrival time)
         self.R_pending_list = [[] for _ in range(data_lines["ROUTE-TIME"])]
         for i in range(R_all_num):  # Raw request format convert
-            if i == 1946:
-                print("1947th!")
             tmp_dict = {
                 "pk_x": data_lines["NODES"][i + 1]["x"],
                 "pk_y": data_lines["NODES"][i + 1]["y"],

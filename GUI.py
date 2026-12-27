@@ -62,6 +62,46 @@ class BlockDialog(QDialog): # Dialog class that blocks the whole application
         dialog_layout.addWidget(info_label)
 
 
+class PlotGraphContainer(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.plot_graph = pg.PlotWidget(background="w")
+        self.canvas = self.plot_graph.getPlotItem()
+        self.canvas.showAxes(selection=(False, False, False, False), showValues=(False, False, False, False))
+        self.canvas.setContentsMargins(0,0,0,0)
+
+        self._ratio = 1.0
+        self.canvas.getViewBox().setAspectLocked(True, ratio=self._ratio)
+        self.canvas.hideButtons()
+
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.plot_graph.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        tmp_layout = QVBoxLayout()
+        tmp_layout.setContentsMargins(0,0,0,0)
+        tmp_layout.addWidget(self.plot_graph, alignment=Qt.AlignmentFlag.AlignCenter)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._resize()
+
+    def _resize(self):
+        width, height = self.width(), self.height()
+        if width <= 0 or height <= 0:
+            return
+
+        if width / height > self._ratio:
+            tmp_width = int(height * self._ratio)
+            tmp_height = height
+        else:
+            tmp_width = width
+            tmp_height = int(width / self._ratio)
+        self.plot_graph.setFixedSize(max(1, tmp_width), max(1, tmp_height))
+
+    def set_ratio(self, ratio):
+        self._ratio = ratio
+        self._resize()
+
+
 class Window(QMainWindow):
 
     def __init__(self):
@@ -192,20 +232,20 @@ class Window(QMainWindow):
         ML_l_d.addLayout(ML_l_d_l)
         ML_l_d.addLayout(ML_l_d_r)
 
-        self.plot_graph = pg.PlotWidget()
-        self.plot_graph.setBackground("w")
+        self.plot_graph_container = PlotGraphContainer()
+        self.plot_graph = self.plot_graph_container.plot_graph
+        self.canvas = self.plot_graph_container.canvas
 
-        ML_l.addStretch(1)
-        ML_l.addWidget(self.plot_graph)
-        ML_l.addStretch(1)
-        ML_l.addLayout(ML_l_d)
-
-        self.canvas = self.plot_graph.getPlotItem()
-        self.canvas.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
-        self.canvas.showGrid(x=True, y=True, alpha=0.1)
 
         self.pic_bg = pg.ImageItem()
         self.pic_bg.setZValue(-10)
+
+        # ML_l.addStretch(1)
+        ML_l.addWidget(self.plot_graph)
+        # ML_l.addStretch(1)
+        ML_l.addLayout(ML_l_d)
+
+
 
         self.scatter_D = pg.ScatterPlotItem(
             size=PLOT_DEPOT_SIZE,
@@ -336,6 +376,8 @@ class Window(QMainWindow):
             y_min = -height * MAP_PADDING
             y_max = height * (1 + MAP_PADDING)
 
+            self.plot_graph_container.set_ratio(ratio=(x_max - x_min) / (y_max - y_min))
+
             tmp_vb = self.canvas.getViewBox()
             tmp_vb.setLimits(
                 xMin=x_min,
@@ -349,16 +391,17 @@ class Window(QMainWindow):
             self.canvas.setYRange(0, height, padding=MAP_PADDING)
 
             if bg_desc is not None: # Need to set the background picture according to the given path
+                self.canvas.showAxes(selection=(True, True, True, True), showValues=(False, False, False, False))
                 self.canvas.showGrid(x=False, y=False)
                 # np.flipud: invert the first axis (row axis) of the image nparray since the drawing Y axis points upwards while the Image Y axis points downwards
                 bg_nparray = np.flipud(np.array(Image.open(bg_desc)))
                 # axisOrder='row-major': pyqtgraph processes image as (column, row, ...) while Image processes image as (row, column, ...)
                 self.pic_bg.setImage(bg_nparray, axisOrder="row-major")
                 self.pic_bg.setRect(x_min, y_min, x_max - x_min, y_max - y_min)
-                self.pic_bg.setZValue(-10)
 
             else:
                 self.pic_bg.clear()
+                self.canvas.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
                 self.canvas.showGrid(x=True, y=True, alpha=0.1)
 
             self.scatter_U.setOpacity(1.0)
