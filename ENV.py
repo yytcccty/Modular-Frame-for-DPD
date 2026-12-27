@@ -471,19 +471,6 @@ class Dataset_ENV(DIY_Env):
         for node in data_lines["NODES"].values():
             node["x"] = EARTH_RADIUS * math.cos(math.radians(minn_lat)) * math.radians(node["Longitude"] - minn_lon)
             node["y"] = EARTH_RADIUS * math.radians(node["Latitude"] - minn_lat)
-            if node["Longitude"] == minn_lon:
-                minn_lon_x = node["x"]
-                print(f"Min Lon X: {minn_lon_x}")
-            if node["Longitude"] == maxn_lon:
-                maxn_lon_x = node["x"]
-                print(f"Max Lon X: {maxn_lon_x}")
-            if node["Latitude"] == minn_lat:
-                minn_lat_y = node["y"]
-                print(f"Min Lat Y: {minn_lat_y}")
-            if node["Latitude"] == maxn_lat:
-                maxn_lat_y = node["y"]
-                print(f"Max Lat Y: {maxn_lat_y}")
-
 
         # Depot initialization
         self.D_list.append((data_lines["NODES"][0]["x"], data_lines["NODES"][0]["y"]))  # NODE 0 is inherently a depot
@@ -514,23 +501,6 @@ class Dataset_ENV(DIY_Env):
                 # Take the remain requests as the dynamic ones with random arrival time
                 tmp_index = self.rng.integers(1, tmp_dict["pk_start"], endpoint=True)
                 self.R_pending_list[tmp_index].append(tmp_dict)
-
-            if tmp_dict["pk_x"] == minn_lon_x:
-                print(f'Index of min Lon: {tmp_index}')
-            if tmp_dict["pk_x"] == maxn_lon_x:
-                print(f'Index of max Lon: {tmp_index}')
-            if tmp_dict["de_x"] == minn_lon_x:
-                print(f'Index of min Lon: {tmp_index}')
-            if tmp_dict["de_x"] == maxn_lon_x:
-                print(f'Index of max Lon: {tmp_index}')
-            if tmp_dict["pk_y"] == minn_lat_y:
-                print(f'Index of min Lat: {tmp_index}')
-            if tmp_dict["pk_y"] == maxn_lat_y:
-                print(f'Index of max Lat: {tmp_index}')
-            if tmp_dict["de_y"] == minn_lat_y:
-                print(f'Index of min Lat: {tmp_index}')
-            if tmp_dict["de_y"] == maxn_lat_y:
-                print(f'Index of max Lat: {tmp_index}')
 
 
         self.R_init_num = len(self.R_init_dict)
