@@ -192,13 +192,15 @@ class Window(QMainWindow):
         ML_l_d.addLayout(ML_l_d_l)
         ML_l_d.addLayout(ML_l_d_r)
 
-        self.plot_graph = pg.GraphicsLayoutWidget(show=True)
+        self.plot_graph = pg.PlotWidget()
         self.plot_graph.setBackground("w")
 
+        ML_l.addStretch(1)
         ML_l.addWidget(self.plot_graph)
+        ML_l.addStretch(1)
         ML_l.addLayout(ML_l_d)
 
-        self.canvas = self.plot_graph.addPlot()
+        self.canvas = self.plot_graph.getPlotItem()
         self.canvas.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
         self.canvas.showGrid(x=True, y=True, alpha=0.1)
 
