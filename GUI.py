@@ -14,7 +14,7 @@ from ENV import DPD_Env_process, MAP_PADDING
 AUTO_STEP_STATUS = [{"text": "Auto Step", "tip": "Enable Auto Step"}, {"text": "Stop", "tip": "Disable Auto Step"}]
 
 PLOT_DEPOT_SIZE = 15  # Depot symbol size
-PLOT_DEPOT_PEN_COLOR = "#EE7332"  # Depot symbol edge color
+PLOT_DEPOT_PEN_COLOR = "#008362"  # Depot symbol edge color
 PLOT_DEPOT_BRUSH_COLOR = "#7B4CB1"  # Depot symbol face color
 
 PLOT_UAV_SIZE = 10  # UAV symbol size
