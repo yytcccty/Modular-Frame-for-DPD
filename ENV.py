@@ -454,22 +454,22 @@ class Dataset_ENV(DIY_Env):
                 }
 
         # Determine the map geography scope
-        minn_lat = min(node["Latitude"] for node in data_lines["NODES"].values())  # Min latitude of all nodes
-        maxn_lat = max(node["Latitude"] for node in data_lines["NODES"].values())  # Max latitude of all nodes
-        minn_lon = min(node["Longitude"] for node in data_lines["NODES"].values())  # Min longitude of all nodes
-        maxn_lon = max(node["Longitude"] for node in data_lines["NODES"].values())  # Max longitude of all nodes
-        print(f"Map geography scope: longitude: {minn_lon}~{maxn_lon}, latitude: {minn_lat}~{maxn_lat}")
-        print(f"Map geography span: longitude: {maxn_lon - minn_lon}, latitude: {maxn_lat - minn_lat}")
+        minn_lat = min(node["Latitude"] for node in data_lines["NODES"].values())  # Min latitude of all nodes in degree
+        maxn_lat = max(node["Latitude"] for node in data_lines["NODES"].values())  # Max latitude of all nodes in degree
+        minn_lon = min(node["Longitude"] for node in data_lines["NODES"].values())  # Min longitude of all nodes in degree
+        maxn_lon = max(node["Longitude"] for node in data_lines["NODES"].values())  # Max longitude of all nodes in degree
+        print(f"Map geography scope: longitude: {minn_lon}~{maxn_lon} degree, latitude: {minn_lat}~{maxn_lat} degree")
+        print(f"Map geography span: longitude: {maxn_lon - minn_lon} degree, latitude: {maxn_lat - minn_lat} degree")
 
         # Determine the 2D map width and height (padding is not considered here)
-        self.W = EARTH_RADIUS * math.cos(math.radians(minn_lat)) * (maxn_lon - minn_lon)
+        self.W = EARTH_RADIUS * math.cos(math.radians(minn_lat)) * math.radians(maxn_lon - minn_lon)
         self.H = EARTH_RADIUS * math.radians(maxn_lat - minn_lat)
 
         self.T_horizon = data_lines["ROUTE-TIME"]  # Record the time horizon
 
         # Infer the coordinates of nodes
         for node in data_lines["NODES"].values():
-            node["x"] = EARTH_RADIUS * math.cos(math.radians(minn_lat)) * (node["Longitude"] - minn_lon)
+            node["x"] = EARTH_RADIUS * math.cos(math.radians(minn_lat)) * math.radians(node["Longitude"] - minn_lon)
             node["y"] = EARTH_RADIUS * math.radians(node["Latitude"] - minn_lat)
 
         # Depot initialization
