@@ -68,8 +68,7 @@ def get_bg_pic(lon_min: float, lon_max: float, lat_min: float, lat_max: float, c
                 pic.paste(piece, ((x - lon_min_index) * tile_res, (y - lat_min_index) * tile_res))
 
             if data_queue is not None:  # If in APP mode
-                print(f"Progress: {(x - lon_min_index + 1) / (lon_max_index - lon_min_index + 1)}")
-                data_queue.put(((x - lon_min_index + 1) / (lon_max_index - lon_min_index + 1)))  # Sends the progress
+                data_queue.put(("Progress", (x - lon_min_index + 1, lon_max_index - lon_min_index + 1)))  # Sends the progress
 
         pic.save(pic_path)
 
@@ -485,9 +484,10 @@ class Dataset_ENV(DIY_Env):
         print(f"Map geography scope: longitude: {minn_lon}~{maxn_lon} degree, latitude: {minn_lat}~{maxn_lat} degree")
         print(f"Map geography span: longitude: {maxn_lon - minn_lon} degree, latitude: {maxn_lat - minn_lat} degree")
 
-        # Determine the 2D map width and height (padding is not considered here)
+        # Determine the 2D map width and height (padding is not considered here) in meter
         self.W = EARTH_RADIUS * math.cos(math.radians(minn_lat)) * math.radians(maxn_lon - minn_lon)
         self.H = EARTH_RADIUS * math.radians(maxn_lat - minn_lat)
+        print(f"Map width: {self.W}, height: {self.H}, ratio (width/height): {self.W / self.H}")
 
         self.T_horizon = data_lines["ROUTE-TIME"]  # Record the time horizon
 

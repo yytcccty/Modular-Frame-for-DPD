@@ -1,8 +1,6 @@
 import os
 import re
 from multiprocessing import Process, Queue, freeze_support
-from queue import Empty
-from typing import Optional
 from PIL import Image
 import numpy as np
 import pyqtgraph as pg
@@ -63,8 +61,8 @@ class BlockDialog(QDialog):  # Dialog class that blocks the whole application
         # self.setWindowFlags(
         #     self.windowFlags() & ~Qt.WindowType.WindowCloseButtonHint)  # Remove the close button in the title bar
         self.progressbar = QProgressBar()
-        self.progressbar.setRange(0, 1)
-        self.progressbar.setValue(0)
+        self.progressbar.setRange(0, 0)
+        self.progressbar.setFormat("%v / %m")
 
         info_label = QLabel(info)
         info_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -73,23 +71,12 @@ class BlockDialog(QDialog):  # Dialog class that blocks the whole application
         dialog_layout.addWidget(info_label)
         dialog_layout.addWidget(self.progressbar)
 
-        self.timer = QTimer(self)
-        self.timer.timeout.connect(self.query_data)
-        self.timer.start(100)
-
-    def query_data(self):
-        print("timer fired")
-        try:
-            while True:
-                progress_value = self.data_queue.get_nowait()
-                print(f"Received progress_value:{progress_value}")
-                self.progressbar.setValue(progress_value)
-        except Empty:
-            pass
+    def update_progress(self, finished, total):
+        self.progressbar.setRange(0, total)
+        self.progressbar.setValue(finished)
 
     def closeEvent(self, e):
         self.cmd_queue.put(("cancel", None))
-        self.timer.stop()
         super().closeEvent(e)
 
 
@@ -98,7 +85,7 @@ class PlotGraphContainer(QWidget):
         super().__init__(parent)
         self.plot_graph = pg.PlotWidget(background="w")
         self.canvas = self.plot_graph.getPlotItem()
-        self.canvas.showAxes(selection=(False, False, False, False), showValues=(False, False, False, False))
+        self.canvas.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
         self.canvas.setContentsMargins(0, 0, 0, 0)
 
         self._ratio = 1.0
@@ -106,10 +93,15 @@ class PlotGraphContainer(QWidget):
         self.canvas.hideButtons()
 
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.plot_graph.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        tmp_layout = QVBoxLayout()
+        self.plot_graph.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        tmp_layout = QVBoxLayout(self)
         tmp_layout.setContentsMargins(0, 0, 0, 0)
-        tmp_layout.addWidget(self.plot_graph, alignment=Qt.AlignmentFlag.AlignCenter)
+        tmp_layout.addWidget(self.plot_graph)
+        QTimer.singleShot(0, self._resize)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        QTimer.singleShot(0, self._resize)
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
@@ -126,10 +118,16 @@ class PlotGraphContainer(QWidget):
         else:
             tmp_width = width
             tmp_height = int(width / self._ratio)
-        self.plot_graph.setFixedSize(max(1, tmp_width), max(1, tmp_height))
+
+        tmp_width = max(1, tmp_width)
+        tmp_height = max(1, tmp_height)
+        self.plot_graph.setGeometry((width - tmp_width) // 2, (height - tmp_height) // 2, tmp_width, tmp_height)
+        self.plot_graph.resize(tmp_width, tmp_height)
 
     def set_ratio(self, ratio):
+        print(f"Change ratio to: {ratio}")
         self._ratio = ratio
+        self.canvas.getViewBox().setAspectLocked(True, ratio=self._ratio)
         self._resize()
 
 
@@ -270,9 +268,7 @@ class Window(QMainWindow):
         self.pic_bg = pg.ImageItem()
         self.pic_bg.setZValue(-10)
 
-        # ML_l.addStretch(1)
-        ML_l.addWidget(self.plot_graph)
-        # ML_l.addStretch(1)
+        ML_l.addWidget(self.plot_graph_container)
         ML_l.addLayout(ML_l_d)
 
         self.scatter_D = pg.ScatterPlotItem(
@@ -397,14 +393,16 @@ class Window(QMainWindow):
 
     def data_received(self, item):
         desc, detail = item
-        if desc == "Initialized":
+        if desc == "Progress":
+            finished, total = detail
+            self.dialog_start_block.update_progress(finished, total)
+        elif desc == "Initialized":
             (t, self.D_list, self.U_list, self.R_dict), width, height, bg_desc = detail
+            self.plot_graph_container.set_ratio(ratio=width / height)
             x_min = -width * MAP_PADDING
             x_max = width * (1 + MAP_PADDING)
             y_min = -height * MAP_PADDING
             y_max = height * (1 + MAP_PADDING)
-
-            self.plot_graph_container.set_ratio(ratio=(x_max - x_min) / (y_max - y_min))
 
             tmp_vb = self.canvas.getViewBox()
             tmp_vb.setLimits(
@@ -412,11 +410,13 @@ class Window(QMainWindow):
                 xMax=x_max,
                 yMin=y_min,
                 yMax=y_max,
+                minXRange=x_max - x_min,
                 maxXRange=x_max - x_min,
+                minYRange=y_max - y_min,
                 maxYRange=y_max - y_min,
             )
-            self.canvas.setXRange(0, width, padding=MAP_PADDING)
-            self.canvas.setYRange(0, height, padding=MAP_PADDING)
+            self.canvas.setXRange(x_min, x_max, padding=0.)
+            self.canvas.setYRange(y_min, y_max, padding=0.)
 
             if bg_desc is not None:  # Need to set the background picture according to the given path
                 self.canvas.showAxes(selection=(True, True, True, True), showValues=(False, False, False, False))
@@ -426,11 +426,15 @@ class Window(QMainWindow):
                 # axisOrder='row-major': pyqtgraph processes image as (column, row, ...) while Image processes image as (row, column, ...)
                 self.pic_bg.setImage(bg_nparray, axisOrder="row-major")
                 self.pic_bg.setRect(x_min, y_min, x_max - x_min, y_max - y_min)
-
             else:
                 self.pic_bg.clear()
                 self.canvas.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
                 self.canvas.showGrid(x=True, y=True, alpha=0.1)
+
+            print(f"Figure width: {self.plot_graph.width()}, figure height: {self.plot_graph.height()}, ratio (width "
+                  f"/ height): {self.plot_graph.width() / self.plot_graph.height()}")
+            print("Expected X:", x_min, x_max, "Y:", y_min, y_max)
+            print("Real viewRange:", tmp_vb.viewRange())
 
             self.scatter_U.setOpacity(1.0)
             self.line_hooked.setAlpha(1.0, auto=False)
@@ -440,6 +444,12 @@ class Window(QMainWindow):
 
             self.label_timestep.setText(f"Time step: {t}")
             self.dialog_start_block.close()
+
+            self.core_button_clicked()
+            self.button_step.setEnabled(True)
+            self.visual_U_id.setRange(0, self.input_U_num.value() - 1)
+            self.visual_U_id.setValue(0)
+
             self.log.append("Environment Initialized")
         elif desc == "Exceed":
             self.log.append(f"Time horizon reached ({detail} steps)")
@@ -522,12 +532,6 @@ class Window(QMainWindow):
                 QMessageBox.critical(self, "Error", "Please select correct instance file",
                                      buttons=QMessageBox.StandardButton.Ok)
                 return
-
-        self.core_button_clicked()
-        self.button_step.setEnabled(True)
-
-        self.visual_U_id.setRange(0, self.input_U_num.value() - 1)
-        self.visual_U_id.setValue(0)
 
         self.dialog_start_block = BlockDialog(self, "Obtaining the background image", self.cmd_queue, self.data_queue)
         self.dialog_start_block.show()
