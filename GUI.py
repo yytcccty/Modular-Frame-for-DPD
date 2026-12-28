@@ -134,7 +134,6 @@ class PlotGraphContainer(QWidget):
     def set_ratio(self, ratio):
         print(f"Change ratio to: {ratio}")
         self._ratio = ratio
-        self.canvas.getViewBox().setAspectLocked(True, ratio=self._ratio)
         self._resize()
 
 
@@ -413,8 +412,6 @@ class Window(QMainWindow):
                 yMax=y_max,
                 maxXRange=x_max - x_min,
                 maxYRange=y_max - y_min,
-                minXRange=x_max - x_min,
-                minYRange=y_max - y_min,
             )
             self.canvas.setXRange(x_min, x_max, padding=0.)
             self.canvas.setYRange(y_min, y_max, padding=0.)
