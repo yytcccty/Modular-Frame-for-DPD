@@ -1,12 +1,15 @@
 import os
 import re
 from multiprocessing import Process, Queue, freeze_support
+from queue import Empty
+from typing import Optional
 from PIL import Image
 import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import QThread, pyqtSignal, QObject, QLocale, QSettings, QTimer, Qt
 from PyQt6.QtWidgets import QMainWindow, QApplication, QVBoxLayout, QHBoxLayout, QWidget, QPushButton, QTextEdit, \
-    QStatusBar, QDoubleSpinBox, QSpinBox, QLabel, QTabWidget, QFileDialog, QMessageBox, QDialog, QSizePolicy
+    QStatusBar, QDoubleSpinBox, QSpinBox, QLabel, QTabWidget, QFileDialog, QMessageBox, QDialog, QSizePolicy, \
+    QProgressBar
 
 from ENV import DPD_Env_process, MAP_PADDING
 
@@ -29,7 +32,7 @@ PLOT_REQUEST_HOOKED_LINE_COLOR = "b"  # Hooked request line (between correspondi
 PLOT_REQUEST_FOCUSED_LINE_COLOR = "b"  # Line color in focused mode
 
 
-class Listener(QObject):    # The class that monitors the data returned from the process
+class Listener(QObject):  # The class that monitors the data returned from the process
     received = pyqtSignal(tuple)
 
     def __init__(self, data_queue: Queue):
@@ -48,18 +51,46 @@ class Listener(QObject):    # The class that monitors the data returned from the
     def stop(self):
         self._is_running = False
 
-class BlockDialog(QDialog): # Dialog class that blocks the whole application
-    def __init__(self, parent, info):
+
+class BlockDialog(QDialog):  # Dialog class that blocks the whole application
+    def __init__(self, parent, info, cmd_queue, data_queue):
         super().__init__(parent)
         self.setWindowTitle("Waiting")
         self.setWindowModality(Qt.WindowModality.ApplicationModal)
-        self.setFixedSize(300,120)
-        self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowCloseButtonHint)  # Remove the close button in the title bar
+        self.setFixedSize(300, 120)
+        self.cmd_queue = cmd_queue
+        self.data_queue = data_queue
+        # self.setWindowFlags(
+        #     self.windowFlags() & ~Qt.WindowType.WindowCloseButtonHint)  # Remove the close button in the title bar
+        self.progressbar = QProgressBar()
+        self.progressbar.setRange(0, 1)
+        self.progressbar.setValue(0)
 
-        dialog_layout = QVBoxLayout(self)
         info_label = QLabel(info)
         info_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        dialog_layout = QVBoxLayout(self)
         dialog_layout.addWidget(info_label)
+        dialog_layout.addWidget(self.progressbar)
+
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.query_data)
+        self.timer.start(100)
+
+    def query_data(self):
+        print("timer fired")
+        try:
+            while True:
+                progress_value = self.data_queue.get_nowait()
+                print(f"Received progress_value:{progress_value}")
+                self.progressbar.setValue(progress_value)
+        except Empty:
+            pass
+
+    def closeEvent(self, e):
+        self.cmd_queue.put(("cancel", None))
+        self.timer.stop()
+        super().closeEvent(e)
 
 
 class PlotGraphContainer(QWidget):
@@ -68,7 +99,7 @@ class PlotGraphContainer(QWidget):
         self.plot_graph = pg.PlotWidget(background="w")
         self.canvas = self.plot_graph.getPlotItem()
         self.canvas.showAxes(selection=(False, False, False, False), showValues=(False, False, False, False))
-        self.canvas.setContentsMargins(0,0,0,0)
+        self.canvas.setContentsMargins(0, 0, 0, 0)
 
         self._ratio = 1.0
         self.canvas.getViewBox().setAspectLocked(True, ratio=self._ratio)
@@ -77,7 +108,7 @@ class PlotGraphContainer(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.plot_graph.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         tmp_layout = QVBoxLayout()
-        tmp_layout.setContentsMargins(0,0,0,0)
+        tmp_layout.setContentsMargins(0, 0, 0, 0)
         tmp_layout.addWidget(self.plot_graph, alignment=Qt.AlignmentFlag.AlignCenter)
 
     def resizeEvent(self, e):
@@ -236,7 +267,6 @@ class Window(QMainWindow):
         self.plot_graph = self.plot_graph_container.plot_graph
         self.canvas = self.plot_graph_container.canvas
 
-
         self.pic_bg = pg.ImageItem()
         self.pic_bg.setZValue(-10)
 
@@ -244,8 +274,6 @@ class Window(QMainWindow):
         ML_l.addWidget(self.plot_graph)
         # ML_l.addStretch(1)
         ML_l.addLayout(ML_l_d)
-
-
 
         self.scatter_D = pg.ScatterPlotItem(
             size=PLOT_DEPOT_SIZE,
@@ -390,7 +418,7 @@ class Window(QMainWindow):
             self.canvas.setXRange(0, width, padding=MAP_PADDING)
             self.canvas.setYRange(0, height, padding=MAP_PADDING)
 
-            if bg_desc is not None: # Need to set the background picture according to the given path
+            if bg_desc is not None:  # Need to set the background picture according to the given path
                 self.canvas.showAxes(selection=(True, True, True, True), showValues=(False, False, False, False))
                 self.canvas.showGrid(x=False, y=False)
                 # np.flipud: invert the first axis (row axis) of the image nparray since the drawing Y axis points upwards while the Image Y axis points downwards
@@ -501,7 +529,7 @@ class Window(QMainWindow):
         self.visual_U_id.setRange(0, self.input_U_num.value() - 1)
         self.visual_U_id.setValue(0)
 
-        self.dialog_start_block = BlockDialog(self, "Obtaining the background image")
+        self.dialog_start_block = BlockDialog(self, "Obtaining the background image", self.cmd_queue, self.data_queue)
         self.dialog_start_block.show()
         self.cmd_queue.put(("start", self.get_init_input()))
 

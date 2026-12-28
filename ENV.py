@@ -1,27 +1,32 @@
 import math
+from queue import Empty
 import numpy as np
 import os
 import requests
 from io import BytesIO
 from PIL import Image
 from multiprocessing import Queue
+from typing import Optional
 
 MAP_PADDING = 0.05  # Padding value of the map drawing
 EARTH_RADIUS = 6371000  # Earth radius in meter
 
 
-def get_bg_pic(lon_min: float, lon_max: float, lat_min: float, lat_max: float, zoom: int=14):
+def get_bg_pic(lon_min: float, lon_max: float, lat_min: float, lat_max: float, cmd_queue: Optional[Queue] = None,
+               data_queue: Optional[Queue] = None, zoom: int = 14, ):
     """
     Get the background picture
     :param lon_min: Minimum longitude of the map (in degree)
     :param lon_max: Maximum longitude of the map (in degree)
     :param lat_min: Minimum latitude of the map (in degree)
     :param lat_max: Maximum latitude of the map (in degree)
+    :param cmd_queue: Queue that receives commands
+    :param data_queue: Queue that sends data
     :param zoom: Mercator map resolution parameter
     :return: System path of the background picture
     """
-    dir_path = f"./Images/Background/MapPic/z{zoom}" # Background picture storage directory
-    os.makedirs(dir_path, exist_ok=True)    # Make sure the directory exists
+    dir_path = f"./Images/Background/MapPic/z{zoom}"  # Background picture storage directory
+    os.makedirs(dir_path, exist_ok=True)  # Make sure the directory exists
     # The map geography scope considering padding
     map_min_lon = lon_min - (lon_max - lon_min) * MAP_PADDING
     map_max_lon = lon_max + (lon_max - lon_min) * MAP_PADDING
@@ -31,30 +36,45 @@ def get_bg_pic(lon_min: float, lon_max: float, lat_min: float, lat_max: float, z
     file_name = f"{map_min_lon:.6f}_{map_max_lon:.6f}_{map_min_lat:.6f}_{map_max_lat:.6f}".replace(".", "p") + ".png"
     pic_path = os.path.join(dir_path, file_name)
 
-    if not os.path.exists(pic_path):    # If no cached area picture
+    if not os.path.exists(pic_path):  # If no cached area picture
         tile_res = 256  # Service provider standard
         lat_min_rad = math.radians(lat_min)
         lat_max_rad = math.radians(lat_max)
-        res = 2 ** zoom # Resolution is (res * res)
-        lon_min_index = int((lon_min + 180) / 360 * res) # Index of tiles of the min longitude
-        lon_max_index = int((lon_max + 180) / 360 * res) # Index of tiles of the max longitude
+        res = 2 ** zoom  # Resolution is (res * res)
+        lon_min_index = int((lon_min + 180) / 360 * res)  # Index of tiles of the min longitude
+        lon_max_index = int((lon_max + 180) / 360 * res)  # Index of tiles of the max longitude
         # Index of tiles of the min and the max latitude based on Mercator projection
         # In Mercator projection, y starts from near the North Pole to near the South Pole, which is contrary to latitude
         lat_min_index = int((1.0 - (math.asinh(math.tan(lat_max_rad))) / math.pi) / 2 * res)
         lat_max_index = int((1.0 - (math.asinh(math.tan(lat_min_rad))) / math.pi) / 2 * res)
 
         # Each tile has (256 * 256) resolution in the background picture
-        pic = Image.new("RGB", ((lon_max_index - lon_min_index + 1) * tile_res, (lat_max_index - lat_min_index + 1) * tile_res))
+        pic = Image.new("RGB", ((lon_max_index - lon_min_index + 1) * tile_res,
+                                (lat_max_index - lat_min_index + 1) * tile_res))
 
         for x in range(lon_min_index, lon_max_index + 1):
             for y in range(lat_min_index, lat_max_index + 1):
-                print(f"Getting tile of {x - lon_min_index}/{lon_max_index - lon_min_index}, {y - lat_min_index}/{lat_max_index - lat_min_index}")
+                if cmd_queue is not None:  # If in APP mode
+                    try:
+                        (received, data) = cmd_queue.get_nowait()
+                        if received == "cancel":  # If received the cancel command
+                            return None
+                    except Empty:
+                        pass
+
+                print(f"Getting tile of {x - lon_min_index}/{lon_max_index - lon_min_index},"
+                      f"{y - lat_min_index}/{lat_max_index - lat_min_index}")
                 piece = get_tile(zoom, x, y)
                 pic.paste(piece, ((x - lon_min_index) * tile_res, (y - lat_min_index) * tile_res))
+
+            if data_queue is not None:  # If in APP mode
+                print(f"Progress: {(x - lon_min_index + 1) / (lon_max_index - lon_min_index + 1)}")
+                data_queue.put(((x - lon_min_index + 1) / (lon_max_index - lon_min_index + 1)))  # Sends the progress
 
         pic.save(pic_path)
 
     return pic_path
+
 
 def get_tile(zoom, x, y):
     """
@@ -64,9 +84,9 @@ def get_tile(zoom, x, y):
     :param y: Y-index of the tile
     :return:
     """
-    dir_path = f"./Images/Background/TilePic/z{zoom}"    # Tile picture storage directory
-    os.makedirs(dir_path, exist_ok=True)    # Make sure the directory exists
-    tile_path = os.path.join(dir_path, f"x{x}y{y}.png") # The path of the request tile picture
+    dir_path = f"./Images/Background/TilePic/z{zoom}"  # Tile picture storage directory
+    os.makedirs(dir_path, exist_ok=True)  # Make sure the directory exists
+    tile_path = os.path.join(dir_path, f"x{x}y{y}.png")  # The path of the request tile picture
     if os.path.exists(tile_path):
         return Image.open(tile_path)
 
@@ -77,7 +97,7 @@ def get_tile(zoom, x, y):
     resp = requests.get(source_URL, headers=my_header, timeout=15)  # Request tile pictures from ArcGIS server
     resp.raise_for_status()
     tile_pic = Image.open(BytesIO(resp.content))
-    tile_pic.save(tile_path)    # Save the tile picture
+    tile_pic.save(tile_path)  # Save the tile picture
     return tile_pic
 
 
@@ -148,7 +168,7 @@ class DIY_Env:
         self.R_active_dict = dict()  # Active request dict (unhooked ones)
         self.R_unfinished_dict = dict()  # Unfinished request dict (unhooked and hooked but miss-hooked ones)
 
-        self.bg_pic_path = None # Mark the background picture path
+        self.bg_pic_path = None  # Mark the background picture path
 
         # Initialization
         self.init_env()
@@ -424,8 +444,10 @@ class DIY_Env:
 
 class Dataset_ENV(DIY_Env):
     def __init__(self, depot_num: int = 5, uav_num: int = 50, uav_model=None, seed: int = 7513,
-                 instance_path: str = ""):
+                 instance_path: str = "", cmd_queue: Optional[Queue] = None, data_queue: Optional[Queue] = None, ):
         self.instance_path = instance_path
+        self.cmd_queue = cmd_queue
+        self.data_queue = data_queue
         super().__init__(depot_num=depot_num, uav_num=uav_num, uav_model=uav_model, seed=seed)
 
     def init_env(self):
@@ -456,8 +478,10 @@ class Dataset_ENV(DIY_Env):
         # Determine the map geography scope
         minn_lat = min(node["Latitude"] for node in data_lines["NODES"].values())  # Min latitude of all nodes in degree
         maxn_lat = max(node["Latitude"] for node in data_lines["NODES"].values())  # Max latitude of all nodes in degree
-        minn_lon = min(node["Longitude"] for node in data_lines["NODES"].values())  # Min longitude of all nodes in degree
-        maxn_lon = max(node["Longitude"] for node in data_lines["NODES"].values())  # Max longitude of all nodes in degree
+        minn_lon = min(
+            node["Longitude"] for node in data_lines["NODES"].values())  # Min longitude of all nodes in degree
+        maxn_lon = max(
+            node["Longitude"] for node in data_lines["NODES"].values())  # Max longitude of all nodes in degree
         print(f"Map geography scope: longitude: {minn_lon}~{maxn_lon} degree, latitude: {minn_lat}~{maxn_lat} degree")
         print(f"Map geography span: longitude: {maxn_lon - minn_lon} degree, latitude: {maxn_lat - minn_lat} degree")
 
@@ -500,7 +524,6 @@ class Dataset_ENV(DIY_Env):
                 tmp_index = self.rng.integers(1, tmp_dict["pk_start"], endpoint=True)
                 self.R_pending_list[tmp_index].append(tmp_dict)
 
-
         self.R_init_num = len(self.R_init_dict)
         self.R_active_dict = self.R_init_dict
         self.R_unfinished_dict = self.R_init_dict
@@ -509,7 +532,7 @@ class Dataset_ENV(DIY_Env):
         self.init_UAV()
 
         # Map background figure obtain
-        self.bg_pic_path = get_bg_pic(minn_lon, maxn_lon, minn_lat, maxn_lat)
+        self.bg_pic_path = get_bg_pic(minn_lon, maxn_lon, minn_lat, maxn_lat, self.cmd_queue, self.data_queue)
 
     def step_request(self):
         new_arrived_requests_dict = {i + self.R_id: r for i, r in
@@ -548,7 +571,11 @@ def DPD_Env_process(cmd_queue: Queue, data_queue: Queue):
             if env_type == 0:
                 env_worker = DIY_Env(**env_para)
             elif env_type == 1:
+                env_para["cmd_queue"] = cmd_queue
+                env_para["data_queue"] = data_queue
                 env_worker = Dataset_ENV(**env_para)
+                if env_worker.bg_pic_path is None:  # If the background image is not provided
+                    continue    # Ignore this command
 
             s = env_worker.reset()
             data_queue.put(("Initialized", (s, env_worker.W, env_worker.H, env_worker.bg_pic_path)))
