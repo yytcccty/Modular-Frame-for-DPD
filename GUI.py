@@ -26,8 +26,8 @@ PLOT_REQUEST_SIZE = 7  # Request symbol size
 PLOT_REQUEST_P_BRUSH_COLOR = "#FFBC7E"  # Request pickup node symbol face color
 PLOT_REQUEST_D_BRUSH_COLOR = "#F27635"  # Request delivery node symbol face color
 PLOT_REQUEST_SYMBOL_COLOR = "#000000"   # Request symbol edge color
-PLOT_REQUEST_UNHOOKED_LINE_COLOR = "#FFF649"  # Unhooked request line (between pickup and delivery nodes) color
-PLOT_REQUEST_HOOKED_LINE_COLOR = "#B0FFFF"  # Hooked request line (between corresponding UAV and delivery nodes) color
+PLOT_REQUEST_UNHOOKED_LINE_COLOR = ["#C0A99A","#FFF649"]  # Unhooked request line (between pickup and delivery nodes) color
+PLOT_REQUEST_HOOKED_LINE_COLOR = ["b", "#B0FFFF"]  # Hooked request line (between corresponding UAV and delivery nodes) color
 PLOT_REQUEST_FOCUSED_LINE_COLOR = PLOT_REQUEST_HOOKED_LINE_COLOR  # Line color in focused mode
 
 
@@ -263,6 +263,7 @@ class Window(QMainWindow):
         self.plot_graph_container = PlotGraphContainer()
         self.plot_graph = self.plot_graph_container.plot_graph
         self.canvas = self.plot_graph_container.canvas
+        self.plot_mode = 0
 
         self.pic_bg = pg.ImageItem()
         self.pic_bg.setZValue(-10)
@@ -281,22 +282,23 @@ class Window(QMainWindow):
             pen=pg.mkPen(PLOT_UAV_PEN_COLOR),
             brush=pg.mkBrush(PLOT_UAV_BRUSH_COLOR),
         )
-        self.scatter_U.setZValue(100)
+        self.scatter_U.setZValue(20)
         self.line_unhooked = pg.PlotDataItem(
             connect='pairs',
-            pen=pg.mkPen(PLOT_REQUEST_UNHOOKED_LINE_COLOR, style=pg.QtCore.Qt.PenStyle.DotLine),
             symbol='s',
             symbolPen=PLOT_REQUEST_SYMBOL_COLOR,
             symbolSize=PLOT_REQUEST_SIZE,
         )
         self.line_hooked = pg.PlotDataItem(
             connect='pairs',
-            pen=pg.mkPen(PLOT_REQUEST_HOOKED_LINE_COLOR, style=pg.QtCore.Qt.PenStyle.DashDotDotLine),
             symbolPen=PLOT_UAV_PEN_COLOR,
         )
         self.line_focused = pg.PlotDataItem(
             connect='pairs',
-            pen=pg.mkPen(PLOT_REQUEST_FOCUSED_LINE_COLOR, style=pg.QtCore.Qt.PenStyle.DashLine), )
+        )
+        self.line_focused.curve.setZValue(1)
+        self.line_focused.scatter.setZValue(0)
+
         self.canvas.addItem(self.pic_bg)
         self.canvas.addItem(self.scatter_D)
         self.canvas.addItem(self.scatter_U)
@@ -373,23 +375,6 @@ class Window(QMainWindow):
                 "instance_path": self.dataset_instance_path
             }
             return 1, tmp_dict
-
-    def plot_U_R(self):
-        self.scatter_U.setData(pos=[(uav.x, uav.y) for uav in self.U_list])
-        tmp_num = sum(1 for uav in self.U_list if uav.hooked_request is not None)
-        self.line_hooked.setData(x=[e for uav in self.U_list if uav.hooked_request is not None for e in
-                                    (uav.x, uav.hooked_request[0])],
-                                 y=[e for uav in self.U_list if uav.hooked_request is not None for e in
-                                    (uav.y, uav.hooked_request[1])],
-                                 symbol=['o', 's'] * tmp_num,
-                                 symbolSize=[PLOT_UAV_SIZE, PLOT_REQUEST_SIZE] * tmp_num,
-                                 symbolBrush=[PLOT_UAV_BRUSH_COLOR, PLOT_REQUEST_D_BRUSH_COLOR] * tmp_num,
-                                 )
-        self.line_unhooked.setData(x=[e for v in self.R_dict.values() for e in (v["pk_x"], v["de_x"])],
-                                   y=[e for v in self.R_dict.values() for e in (v["pk_y"], v["de_y"])],
-                                   symbolBrush=[PLOT_REQUEST_P_BRUSH_COLOR, PLOT_REQUEST_D_BRUSH_COLOR] * len(
-                                       self.R_dict),
-                                   )
 
     def data_received(self, item):
         desc, detail = item
@@ -483,6 +468,29 @@ class Window(QMainWindow):
         self.visual_U_button_enter.setEnabled(not self.visual_U_button_enter.isEnabled())
         self.button_dataset_path.setEnabled(not self.button_dataset_path.isEnabled())
 
+    def plot_palette_update(self):
+        self.plot_mode = self.ML_r_u_u.currentIndex()
+        self.line_unhooked.setPen(pg.mkPen(PLOT_REQUEST_UNHOOKED_LINE_COLOR[self.plot_mode], style=pg.QtCore.Qt.PenStyle.DotLine))
+        self.line_hooked.setPen(pg.mkPen(PLOT_REQUEST_HOOKED_LINE_COLOR[self.plot_mode], style=pg.QtCore.Qt.PenStyle.DashDotDotLine))
+        self.line_focused.setPen(pg.mkPen(PLOT_REQUEST_FOCUSED_LINE_COLOR[self.plot_mode], style=pg.QtCore.Qt.PenStyle.DashLine))
+
+    def plot_U_R(self):
+        self.scatter_U.setData(pos=[(uav.x, uav.y) for uav in self.U_list])
+        tmp_num = sum(1 for uav in self.U_list if uav.hooked_request is not None)
+        self.line_hooked.setData(x=[e for uav in self.U_list if uav.hooked_request is not None for e in
+                                    (uav.x, uav.hooked_request[0])],
+                                 y=[e for uav in self.U_list if uav.hooked_request is not None for e in
+                                    (uav.y, uav.hooked_request[1])],
+                                 symbol=['o', 's'] * tmp_num,
+                                 symbolSize=[PLOT_UAV_SIZE, PLOT_REQUEST_SIZE] * tmp_num,
+                                 symbolBrush=[PLOT_UAV_BRUSH_COLOR, PLOT_REQUEST_D_BRUSH_COLOR] * tmp_num,
+                                 )
+        self.line_unhooked.setData(x=[e for v in self.R_dict.values() for e in (v["pk_x"], v["de_x"])],
+                                   y=[e for v in self.R_dict.values() for e in (v["pk_y"], v["de_y"])],
+                                   symbolBrush=[PLOT_REQUEST_P_BRUSH_COLOR, PLOT_REQUEST_D_BRUSH_COLOR] * len(
+                                       self.R_dict),
+                                   )
+
     def plot_focus(self, U_id):
         self.scatter_U.setBrush(
             [PLOT_UAV_BRUSH_COLOR + "10" if i != U_id else PLOT_UAV_BRUSH_COLOR for i in range(len(self.U_list))])
@@ -507,7 +515,6 @@ class Window(QMainWindow):
                                                                                                  PLOT_REQUEST_P_BRUSH_COLOR] * len(
                     self.R_dict),
             )
-            # self.line_unhooked.setPen(pg.mkPen('b', style=pg.QtCore.Qt.PenStyle.DashLine))
         else:  # If the focused UAV has hooked request
             self.line_focused.setData(
                 # Display lines that go from the focused UAV to depots and to hooked request delivery nodes
@@ -533,6 +540,7 @@ class Window(QMainWindow):
                                      buttons=QMessageBox.StandardButton.Ok)
                 return
 
+        self.plot_palette_update()
         self.dialog_start_block = BlockDialog(self, "Obtaining the background image", self.cmd_queue, self.data_queue)
         self.dialog_start_block.show()
         self.cmd_queue.put(("start", self.get_init_input()))
