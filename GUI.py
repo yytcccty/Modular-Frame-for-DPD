@@ -58,14 +58,12 @@ class BlockDialog(QDialog):  # Dialog class that blocks the whole application
         self.setFixedSize(300, 120)
         self.cmd_queue = cmd_queue
         self.data_queue = data_queue
-        # self.setWindowFlags(
-        #     self.windowFlags() & ~Qt.WindowType.WindowCloseButtonHint)  # Remove the close button in the title bar
+
         self.progressbar = QProgressBar()
         self.progressbar.setRange(0, 0)
         self.progressbar.setFormat("%v / %m")
 
         info_label = QLabel(info)
-        info_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         dialog_layout = QVBoxLayout(self)
         dialog_layout.addWidget(info_label)
