@@ -92,12 +92,18 @@ class PlotGraphContainer(QWidget):
         super().__init__(parent)
         self.plot_graph = pg.PlotWidget(background="w")
         self.canvas = self.plot_graph.getPlotItem()
+        self.view_box = self.canvas.getViewBox()
+        self.view_box.setAspectLocked(True, ratio=1.0)
+
+        self.pic_bg = pg.ImageItem()
+        self.pic_bg.setZValue(-10)
+        self.canvas.addItem(self.pic_bg)
         self.canvas.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
         self.canvas.setContentsMargins(0, 0, 0, 0)
+        self.canvas.hideButtons()
 
         self._ratio = 1.0
-        self.canvas.getViewBox().setAspectLocked(True, ratio=self._ratio)
-        self.canvas.hideButtons()
+        self.expected_range = None
 
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.plot_graph.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
@@ -130,11 +136,45 @@ class PlotGraphContainer(QWidget):
         tmp_height = max(1, tmp_height)
         self.plot_graph.setGeometry((width - tmp_width) // 2, (height - tmp_height) // 2, tmp_width, tmp_height)
         self.plot_graph.resize(tmp_width, tmp_height)
+        self.adjust_range()
 
     def set_ratio(self, ratio):
         print(f"Change ratio to: {ratio}")
         self._ratio = ratio
         self._resize()
+
+    def adjust_range(self):
+        if self.expected_range is not None:
+            self.canvas.setXRange(self.expected_range[0], self.expected_range[1], padding=0.)
+            self.canvas.setYRange(self.expected_range[2], self.expected_range[3], padding=0.)
+
+    def update(self, width, height, bg_desc):
+        self.set_ratio(ratio=width / height)
+
+        x_min, x_max = -width * MAP_PADDING, width * (1 + MAP_PADDING)
+        y_min, y_max = -height * MAP_PADDING, height * (1 + MAP_PADDING)
+        self.expected_range = (x_min, x_max, y_min, y_max)
+
+        self.view_box.setLimits(
+            xMin=x_min,xMax=x_max,
+            yMin=y_min,yMax=y_max,
+            maxXRange=x_max - x_min,
+            maxYRange=y_max - y_min,
+        )
+        self.adjust_range()
+
+        if bg_desc is not None:  # Need to set the background picture according to the given path
+            self.canvas.showAxes(selection=False, showValues=False)
+            self.canvas.showGrid(x=False, y=False)
+            # np.flipud: invert the first axis (row axis) of the image nparray since the drawing Y axis points upwards while the Image Y axis points downwards
+            bg_nparray = np.flipud(np.array(Image.open(bg_desc)))
+            # axisOrder='row-major': pyqtgraph processes image as (column, row, ...) while Image processes image as (row, column, ...)
+            self.pic_bg.setImage(bg_nparray, axisOrder="row-major")
+            self.pic_bg.setRect(x_min, y_min, x_max - x_min, y_max - y_min)
+        else:
+            self.pic_bg.clear()
+            self.canvas.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
+            self.canvas.showGrid(x=True, y=True, alpha=0.1)
 
 
 class Window(QMainWindow):
@@ -280,9 +320,6 @@ class Window(QMainWindow):
         self.canvas = self.plot_graph_container.canvas
         self.plot_mode = 0
 
-        self.pic_bg = pg.ImageItem()
-        self.pic_bg.setZValue(-10)
-
         ML_l.addWidget(self.plot_graph_container)
         ML_l.addLayout(ML_l_d)
 
@@ -314,7 +351,6 @@ class Window(QMainWindow):
         self.line_focused.curve.setZValue(1)
         self.line_focused.scatter.setZValue(0)
 
-        self.canvas.addItem(self.pic_bg)
         self.canvas.addItem(self.scatter_D)
         self.canvas.addItem(self.scatter_U)
         self.canvas.addItem(self.line_unhooked)
@@ -398,46 +434,12 @@ class Window(QMainWindow):
             self.dialog_start_block.update_progress(finished, total)
         elif desc == "Initialized":
             (t, self.D_list, self.U_list, self.R_dict), width, height, bg_desc = detail
-            self.plot_graph_container.set_ratio(ratio=width / height)
-            x_min = -width * MAP_PADDING
-            x_max = width * (1 + MAP_PADDING)
-            y_min = -height * MAP_PADDING
-            y_max = height * (1 + MAP_PADDING)
-
-            tmp_vb = self.canvas.getViewBox()
-            tmp_vb.setLimits(
-                xMin=x_min,
-                xMax=x_max,
-                yMin=y_min,
-                yMax=y_max,
-                maxXRange=x_max - x_min,
-                maxYRange=y_max - y_min,
-            )
-            self.canvas.setXRange(x_min, x_max, padding=0.)
-            self.canvas.setYRange(y_min, y_max, padding=0.)
-
-            if bg_desc is not None:  # Need to set the background picture according to the given path
-                self.canvas.showAxes(selection=False, showValues=False)
-                self.canvas.showGrid(x=False, y=False)
-                # np.flipud: invert the first axis (row axis) of the image nparray since the drawing Y axis points upwards while the Image Y axis points downwards
-                bg_nparray = np.flipud(np.array(Image.open(bg_desc)))
-                # axisOrder='row-major': pyqtgraph processes image as (column, row, ...) while Image processes image as (row, column, ...)
-                self.pic_bg.setImage(bg_nparray, axisOrder="row-major")
-                self.pic_bg.setRect(x_min, y_min, x_max - x_min, y_max - y_min)
-            else:
-                self.pic_bg.clear()
-                self.canvas.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
-                self.canvas.showGrid(x=True, y=True, alpha=0.1)
-
-            print(f"Figure width: {self.plot_graph.width()}, figure height: {self.plot_graph.height()}, ratio (width "
-                  f"/ height): {self.plot_graph.width() / self.plot_graph.height()}")
-            print("Expected X:", x_min, x_max, "Y:", y_min, y_max)
-            print("Real viewRange:", tmp_vb.viewRange())
+            self.plot_graph_container.update(width, height, bg_desc)
 
             self.scatter_U.setOpacity(1.0)
+            self.scatter_D.setData(pos=self.D_list)
             self.line_hooked.setAlpha(1.0, auto=False)
             self.line_focused.setAlpha(0, auto=False)
-            self.scatter_D.setData(pos=self.D_list)
             self.plot_U_R()
 
             self.label_timestep.setText(f"Time step: {t}")
