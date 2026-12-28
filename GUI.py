@@ -7,7 +7,7 @@ import pyqtgraph as pg
 from PyQt6.QtCore import QThread, pyqtSignal, QObject, QLocale, QSettings, QTimer, Qt
 from PyQt6.QtWidgets import QMainWindow, QApplication, QVBoxLayout, QHBoxLayout, QWidget, QPushButton, QTextEdit, \
     QStatusBar, QDoubleSpinBox, QSpinBox, QLabel, QTabWidget, QFileDialog, QMessageBox, QDialog, QSizePolicy, \
-    QProgressBar
+    QProgressBar, QGraphicsView, QFrame
 
 from ENV import DPD_Env_process, MAP_PADDING
 
@@ -90,10 +90,13 @@ class BlockDialog(QDialog):  # Dialog class that blocks the whole application
 class PlotGraphContainer(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.plot_graph = pg.PlotWidget(background="w")
+        self.plot_container = QWidget(self)
+        self.plot_graph = pg.PlotWidget(self.plot_container, background="w")
         self.canvas = self.plot_graph.getPlotItem()
         self.view_box = self.canvas.getViewBox()
         self.view_box.setAspectLocked(True, ratio=1.0)
+        self.legend = self.canvas.addLegend(offset=None, colCount=4)
+        self.legend.setParentItem(None)
 
         self.pic_bg = pg.ImageItem()
         self.pic_bg.setZValue(-10)
@@ -102,6 +105,15 @@ class PlotGraphContainer(QWidget):
         self.canvas.setContentsMargins(0, 0, 0, 0)
         self.canvas.hideButtons()
 
+        self.legend_displayer = QGraphicsView()
+        self.legend_displayer.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.legend_displayer.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.legend_displayer.setBackgroundBrush(Qt.GlobalColor.transparent)
+        self.legend_displayer.setFrameShape(QFrame.Shape.NoFrame)
+        self.legend_displayer.setScene(pg.GraphicsScene())
+        self.legend_displayer.scene().addItem(self.legend)
+        self.legend_displayer.setMaximumHeight(120)
+
         self._ratio = 1.0
         self.expected_range = None
 
@@ -109,7 +121,8 @@ class PlotGraphContainer(QWidget):
         self.plot_graph.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         tmp_layout = QVBoxLayout(self)
         tmp_layout.setContentsMargins(0, 0, 0, 0)
-        tmp_layout.addWidget(self.plot_graph)
+        tmp_layout.addWidget(self.plot_container, stretch=1)
+        tmp_layout.addWidget(self.legend_displayer, stretch=0)
         QTimer.singleShot(0, self._resize)
 
     def showEvent(self, e):
@@ -121,7 +134,7 @@ class PlotGraphContainer(QWidget):
         self._resize()
 
     def _resize(self):
-        width, height = self.width(), self.height()
+        width, height = self.plot_container.width(), self.plot_container.height()
         if width <= 0 or height <= 0:
             return
 
@@ -316,8 +329,6 @@ class Window(QMainWindow):
         ML_l_d.addLayout(ML_l_d_r)
 
         self.plot_graph_container = PlotGraphContainer()
-        self.plot_graph = self.plot_graph_container.plot_graph
-        self.canvas = self.plot_graph_container.canvas
         self.plot_mode = 0
 
         ML_l.addWidget(self.plot_graph_container)
@@ -351,11 +362,29 @@ class Window(QMainWindow):
         self.line_focused.curve.setZValue(1)
         self.line_focused.scatter.setZValue(0)
 
-        self.canvas.addItem(self.scatter_D)
-        self.canvas.addItem(self.scatter_U)
-        self.canvas.addItem(self.line_unhooked)
-        self.canvas.addItem(self.line_hooked)
-        self.canvas.addItem(self.line_focused)
+        self.plot_graph_container.canvas.addItem(self.scatter_D)
+        self.plot_graph_container.legend.addItem(self.scatter_D, "Depot")
+        self.plot_graph_container.canvas.addItem(self.scatter_U)
+        self.plot_graph_container.legend.addItem(self.scatter_U, "UAV")
+
+        self.plot_graph_container.canvas.addItem(self.line_unhooked)
+        pickup_legend_sample = pg.ScatterPlotItem(
+            symbol='s',
+            size=PLOT_REQUEST_SIZE,
+            pen=PLOT_REQUEST_SYMBOL_COLOR,
+            brush=PLOT_REQUEST_P_BRUSH_COLOR,
+        )
+        self.plot_graph_container.legend.addItem(pickup_legend_sample, "Pickup Point")
+        delivery_legend_sample = pg.ScatterPlotItem(
+            symbol='s',
+            size=PLOT_REQUEST_SIZE,
+            pen=PLOT_REQUEST_SYMBOL_COLOR,
+            brush=PLOT_REQUEST_D_BRUSH_COLOR,
+        )
+
+        self.plot_graph_container.legend.addItem(delivery_legend_sample, "Delivery Point")
+        self.plot_graph_container.canvas.addItem(self.line_hooked)
+        self.plot_graph_container.canvas.addItem(self.line_focused)
 
         self.button_start = QPushButton("Start")
         self.button_start.setEnabled(True)
