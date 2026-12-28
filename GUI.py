@@ -14,6 +14,7 @@ from ENV import DPD_Env_process, MAP_PADDING
 # Auto step button control
 AUTO_STEP_STATUS = [{"text": "Auto Step", "tip": "Enable Auto Step"}, {"text": "Stop", "tip": "Disable Auto Step"}]
 
+# Figure plot parameters
 PLOT_DEPOT_SIZE = 15  # Depot symbol size
 PLOT_DEPOT_PEN_COLOR = "#008362"  # Depot symbol edge color
 PLOT_DEPOT_BRUSH_COLOR = "#7B4CB1"  # Depot symbol face color
@@ -29,6 +30,13 @@ PLOT_REQUEST_SYMBOL_COLOR = "#000000"   # Request symbol edge color
 PLOT_REQUEST_UNHOOKED_LINE_COLOR = ["#C0A99A","#FFF649"]  # Unhooked request line (between pickup and delivery nodes) color
 PLOT_REQUEST_HOOKED_LINE_COLOR = ["b", "#B0FFFF"]  # Hooked request line (between corresponding UAV and delivery nodes) color
 PLOT_REQUEST_FOCUSED_LINE_COLOR = PLOT_REQUEST_HOOKED_LINE_COLOR  # Line color in focused mode
+
+# Application setting parameters
+ORGANIZATION_NAME = "HPU"   # Organization parameter name
+APPLICATION_NAME = "ModularDPD" # Application parameter name
+DATASET_PATH_NAME = "datasetPath"   # Dataset file path parameter name
+GEOMETRY_NAME = "geometry"  # Application geometry parameter name
+WINDOW_STATE_NAME = "windowState"   # Application window state parameter name
 
 
 class Listener(QObject):  # The class that monitors the data returned from the process
@@ -139,6 +147,14 @@ class Window(QMainWindow):
         MainLayout = QHBoxLayout()
         MainWidget.setLayout(MainLayout)
         self.setCentralWidget(MainWidget)
+
+        settings = QSettings(ORGANIZATION_NAME, APPLICATION_NAME)
+        geometry = settings.value(GEOMETRY_NAME)
+        window_state = settings.value(WINDOW_STATE_NAME)
+        if geometry:
+            self.restoreGeometry(geometry)
+        if window_state:
+            self.restoreState(window_state)
         self.setStatusBar(QStatusBar(self))
         self.setWindowTitle("ModularDPD")
 
@@ -395,16 +411,16 @@ class Window(QMainWindow):
                 xMax=x_max,
                 yMin=y_min,
                 yMax=y_max,
-                minXRange=x_max - x_min,
                 maxXRange=x_max - x_min,
-                minYRange=y_max - y_min,
                 maxYRange=y_max - y_min,
+                minXRange=x_max - x_min,
+                minYRange=y_max - y_min,
             )
             self.canvas.setXRange(x_min, x_max, padding=0.)
             self.canvas.setYRange(y_min, y_max, padding=0.)
 
             if bg_desc is not None:  # Need to set the background picture according to the given path
-                self.canvas.showAxes(selection=(True, True, True, True), showValues=(False, False, False, False))
+                self.canvas.showAxes(selection=False, showValues=False)
                 self.canvas.showGrid(x=False, y=False)
                 # np.flipud: invert the first axis (row axis) of the image nparray since the drawing Y axis points upwards while the Image Y axis points downwards
                 bg_nparray = np.flipud(np.array(Image.open(bg_desc)))
@@ -561,8 +577,8 @@ class Window(QMainWindow):
         print("Auto step button clicked")
 
     def instance_button_clicked(self):
-        settings = QSettings("HPU", "ModularDPD")
-        last_path = settings.value("datasetPath", "")
+        settings = QSettings(ORGANIZATION_NAME, APPLICATION_NAME)
+        last_path = settings.value(DATASET_PATH_NAME, "")
         path, _ = QFileDialog.getOpenFileName(self, caption="Select Instance File", directory=last_path,
                                               filter="Text files (*.txt)")
         if path:
@@ -601,6 +617,10 @@ class Window(QMainWindow):
 
     def closeEvent(self, event):
         self.cmd_queue.put(("end", "NULL"))
+
+        settings = QSettings(ORGANIZATION_NAME, APPLICATION_NAME)
+        settings.setValue(GEOMETRY_NAME, self.saveGeometry())
+        settings.setValue(WINDOW_STATE_NAME, self.saveState())
 
         if self.process.is_alive():
             self.process.terminate()
