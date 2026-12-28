@@ -13,7 +13,7 @@ EARTH_RADIUS = 6371000  # Earth radius in meter
 
 
 def get_bg_pic(lon_min: float, lon_max: float, lat_min: float, lat_max: float, cmd_queue: Optional[Queue] = None,
-               data_queue: Optional[Queue] = None, zoom: int = 14, ):
+               data_queue: Optional[Queue] = None, zoom: int = 15, ):
     """
     Get the background picture
     :param lon_min: Minimum longitude of the map (in degree)

@@ -25,9 +25,10 @@ PLOT_UAV_BRUSH_COLOR = "#91D9FF"  # UAV symbol face color
 PLOT_REQUEST_SIZE = 7  # Request symbol size
 PLOT_REQUEST_P_BRUSH_COLOR = "#FFBC7E"  # Request pickup node symbol face color
 PLOT_REQUEST_D_BRUSH_COLOR = "#F27635"  # Request delivery node symbol face color
-PLOT_REQUEST_UNHOOKED_LINE_COLOR = "#C0A99A"  # Unhooked request line (between pickup and delivery nodes) color
-PLOT_REQUEST_HOOKED_LINE_COLOR = "b"  # Hooked request line (between corresponding UAV and delivery nodes) color
-PLOT_REQUEST_FOCUSED_LINE_COLOR = "b"  # Line color in focused mode
+PLOT_REQUEST_SYMBOL_COLOR = "#000000"   # Request symbol edge color
+PLOT_REQUEST_UNHOOKED_LINE_COLOR = "#FFF649"  # Unhooked request line (between pickup and delivery nodes) color
+PLOT_REQUEST_HOOKED_LINE_COLOR = "#B0FFFF"  # Hooked request line (between corresponding UAV and delivery nodes) color
+PLOT_REQUEST_FOCUSED_LINE_COLOR = PLOT_REQUEST_HOOKED_LINE_COLOR  # Line color in focused mode
 
 
 class Listener(QObject):  # The class that monitors the data returned from the process
@@ -66,7 +67,7 @@ class BlockDialog(QDialog):  # Dialog class that blocks the whole application
         info_label = QLabel(info)
 
         dialog_layout = QVBoxLayout(self)
-        dialog_layout.addWidget(info_label)
+        dialog_layout.addWidget(info_label, alignment=Qt.AlignmentFlag.AlignCenter)
         dialog_layout.addWidget(self.progressbar)
 
     def update_progress(self, finished, total):
@@ -285,6 +286,7 @@ class Window(QMainWindow):
             connect='pairs',
             pen=pg.mkPen(PLOT_REQUEST_UNHOOKED_LINE_COLOR, style=pg.QtCore.Qt.PenStyle.DotLine),
             symbol='s',
+            symbolPen=PLOT_REQUEST_SYMBOL_COLOR,
             symbolSize=PLOT_REQUEST_SIZE,
         )
         self.line_hooked = pg.PlotDataItem(
