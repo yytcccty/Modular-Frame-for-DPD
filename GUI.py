@@ -173,6 +173,7 @@ class PlotGraphContainer(QWidget):
 
         self._ratio = 1.0
         self.expected_range = None
+        self.U_list = None
 
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
@@ -247,13 +248,15 @@ class PlotGraphContainer(QWidget):
             self.canvas.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
             self.canvas.showGrid(x=True, y=True, alpha=0.1)
 
-    def update_opacity(self, mode: str = "Global"):
+    def update_color(self, mode: str = "Global", U_id: int = -1):
         if mode == "Global":
             self.scatter_U.setOpacity(1.0)
             self.line_hooked.setAlpha(1.0, auto=False)
             self.line_focused.setAlpha(0, auto=False)
         else:
-            pass
+            self.scatter_U.setBrush([PLOT_UAV_BRUSH_COLOR + "10" if i != U_id else PLOT_UAV_BRUSH_COLOR for i in range(len(self.U_list))])
+            self.line_hooked.setAlpha(0.03, auto=False)
+            self.line_focused.setAlpha(1, auto=False)
 
     def update_D(self, D_list):
         self.scatter_D.setData(pos=D_list)
@@ -269,6 +272,7 @@ class PlotGraphContainer(QWidget):
                                  symbolSize=[PLOT_UAV_SIZE, PLOT_REQUEST_SIZE] * tmp_num,
                                  symbolBrush=[PLOT_UAV_BRUSH_COLOR, PLOT_REQUEST_D_BRUSH_COLOR] * tmp_num,
                                  )
+        self.U_list = U_list
 
     def update_R(self, R_dict):
         self.line_unhooked.setData(x=[e for v in R_dict.values() for e in (v["pk_x"], v["de_x"])],
@@ -280,6 +284,29 @@ class PlotGraphContainer(QWidget):
         self.line_unhooked.setPen(pg.mkPen(PLOT_REQUEST_UNHOOKED_LINE_COLOR[mode], style=pg.QtCore.Qt.PenStyle.DotLine))
         self.line_hooked.setPen(pg.mkPen(PLOT_REQUEST_HOOKED_LINE_COLOR[mode], style=pg.QtCore.Qt.PenStyle.DashDotDotLine))
         self.line_focused.setPen(pg.mkPen(PLOT_REQUEST_FOCUSED_LINE_COLOR[mode], style=pg.QtCore.Qt.PenStyle.DashLine))
+
+    def update_focus(self, U_id: int = -1):
+        focus_x, focus_y = self.U_list[U_id].x, self.U_list[U_id].y
+        tmp_D_x, tmp_D_y = self.scatter_D.getData()
+        tmp_R_unhooked_x, tmp_R_unhooked_y = self.line_unhooked.getOriginalDataset()
+        if self.U_list[U_id].hooked_request is None:  # If the focused UAV doesn't have hooked request
+            self.line_focused.setData(
+                # Display lines that go from the focused UAV to depots and to active request pickup nodes
+                x=[e for d in tmp_D_x for e in (focus_x, d)] + [e for d in tmp_R_unhooked_x for e in (focus_x, d)],
+                y=[e for d in tmp_D_y for e in (focus_y, d)] + [e for d in tmp_R_unhooked_y for e in (focus_y, d)],
+                symbol=['o'] * len(tmp_D_x) * 2 + ['o', 's'] * len(tmp_R_unhooked_x),
+                symbolSize=[PLOT_UAV_SIZE, PLOT_DEPOT_SIZE] * len(tmp_D_x) + [PLOT_UAV_SIZE, PLOT_REQUEST_SIZE] * len(tmp_R_unhooked_x),
+                symbolBrush=[PLOT_UAV_BRUSH_COLOR, PLOT_DEPOT_BRUSH_COLOR] * len(tmp_D_x) + [PLOT_UAV_BRUSH_COLOR, PLOT_REQUEST_P_BRUSH_COLOR] * len(tmp_R_unhooked_x),
+            )
+        else:  # If the focused UAV has hooked request
+            self.line_focused.setData(
+                # Display lines that go from the focused UAV to depots and to hooked request delivery nodes
+                x=[e for d in tmp_D_x for e in (focus_x, d)] + [focus_x, self.U_list[U_id].hooked_request[0]],
+                y=[e for d in tmp_D_y for e in (focus_y, d)] + [focus_y, self.U_list[U_id].hooked_request[1]],
+                symbol=['o'] * len(tmp_D_x) * 2 + ['o', 's'],
+                symbolSize=[PLOT_UAV_SIZE, PLOT_DEPOT_SIZE] * len(tmp_D_x) + [PLOT_UAV_SIZE, PLOT_REQUEST_SIZE],
+                symbolBrush=[PLOT_UAV_BRUSH_COLOR, PLOT_DEPOT_BRUSH_COLOR] * len(tmp_D_x) + [PLOT_UAV_BRUSH_COLOR, PLOT_REQUEST_D_BRUSH_COLOR],
+            )
 
 
 class Window(QMainWindow):
@@ -500,8 +527,9 @@ class Window(QMainWindow):
             self.dialog_start_block.update_progress(finished, total)
         elif desc == "Initialized":
             (t, D_list, U_list, R_dict), width, height, bg_desc = detail
+
             self.plot_graph_container.update_region(width, height, bg_desc)
-            self.plot_graph_container.update_opacity("Global")
+            self.plot_graph_container.update_color(mode="Global")
             self.plot_graph_container.update_D(D_list)
             self.plot_graph_container.update_U(U_list)
             self.plot_graph_container.update_R(R_dict)
@@ -520,11 +548,13 @@ class Window(QMainWindow):
             self.end_button_clicked(verbose=False)
         elif desc == "Stepped":
             reward, (t, _, U_list, R_dict) = detail
+
             if self.visual_U_button_quit.isEnabled():
-                self.plot_focus(self.visual_U_id.value())
+                self.plot_graph_container.update_focus(self.visual_U_id.value())
             else:
                 self.plot_graph_container.update_U(U_list)
-                self.plot_graph_container.update_R(R_dict)
+            self.plot_graph_container.update_R(R_dict)
+
             self.label_timestep.setText(f"Time step: {t}")
             self.log.append("Environment Stepped")
             if self.button_auto_step_status == 1:
@@ -547,43 +577,6 @@ class Window(QMainWindow):
         self.visual_U_id.setReadOnly(not self.visual_U_id.isReadOnly())
         self.visual_U_button_enter.setEnabled(not self.visual_U_button_enter.isEnabled())
         self.button_dataset_path.setEnabled(not self.button_dataset_path.isEnabled())
-
-    def plot_focus(self, U_id):
-        self.scatter_U.setBrush(
-            [PLOT_UAV_BRUSH_COLOR + "10" if i != U_id else PLOT_UAV_BRUSH_COLOR for i in range(len(self.U_list))])
-        self.line_hooked.setAlpha(0.03, auto=False)
-        self.line_focused.setAlpha(1, auto=False)
-        self.line_unhooked.setData(x=[e for v in self.R_dict.values() for e in (v["pk_x"], v["de_x"])],
-                                   y=[e for v in self.R_dict.values() for e in (v["pk_y"], v["de_y"])],
-                                   symbolBrush=[PLOT_REQUEST_P_BRUSH_COLOR, PLOT_REQUEST_D_BRUSH_COLOR] * len(
-                                       self.R_dict),
-                                   )
-        if self.U_list[U_id].hooked_request is None:  # If the focused UAV doesn't have hooked request
-            self.line_focused.setData(
-                # Display lines that go from the focused UAV to depots and to active request pickup nodes
-                x=[e for d in self.D_list for e in (self.U_list[U_id].x, d[0])] + [e for v in self.R_dict.values() for e
-                                                                                   in (self.U_list[U_id].x, v["pk_x"])],
-                y=[e for d in self.D_list for e in (self.U_list[U_id].y, d[1])] + [e for v in self.R_dict.values() for e
-                                                                                   in (self.U_list[U_id].y, v["pk_y"])],
-                symbol=['o'] * len(self.D_list) * 2 + ['o', 's'] * len(self.R_dict),
-                symbolSize=[PLOT_UAV_SIZE, PLOT_DEPOT_SIZE] * len(self.D_list) + [PLOT_UAV_SIZE,
-                                                                                  PLOT_REQUEST_SIZE] * len(self.R_dict),
-                symbolBrush=[PLOT_UAV_BRUSH_COLOR, PLOT_DEPOT_BRUSH_COLOR] * len(self.D_list) + [PLOT_UAV_BRUSH_COLOR,
-                                                                                                 PLOT_REQUEST_P_BRUSH_COLOR] * len(
-                    self.R_dict),
-            )
-        else:  # If the focused UAV has hooked request
-            self.line_focused.setData(
-                # Display lines that go from the focused UAV to depots and to hooked request delivery nodes
-                x=[e for d in self.D_list for e in (self.U_list[U_id].x, d[0])] + [self.U_list[U_id].x,
-                                                                                   self.U_list[U_id].hooked_request[0]],
-                y=[e for d in self.D_list for e in (self.U_list[U_id].y, d[1])] + [self.U_list[U_id].y,
-                                                                                   self.U_list[U_id].hooked_request[1]],
-                symbol=['o'] * len(self.D_list) * 2 + ['o', 's'],
-                symbolSize=[PLOT_UAV_SIZE, PLOT_DEPOT_SIZE] * len(self.D_list) + [PLOT_UAV_SIZE, PLOT_REQUEST_SIZE],
-                symbolBrush=[PLOT_UAV_BRUSH_COLOR, PLOT_DEPOT_BRUSH_COLOR] * len(self.D_list) + [PLOT_UAV_BRUSH_COLOR,
-                                                                                                 PLOT_REQUEST_D_BRUSH_COLOR],
-            )
 
     def start_button_clicked(self):
         print("Start button clicked")
@@ -644,16 +637,13 @@ class Window(QMainWindow):
 
     def enter_button_clicked(self):
         self.visual_U_button_quit.setEnabled(True)
-        self.plot_focus(self.visual_U_id.value())
+        self.plot_graph_container.update_color(mode="Focus", U_id=self.visual_U_id.value())
+        self.plot_graph_container.update_focus(U_id=self.visual_U_id.value())
         print("Enter button clicked")
 
     def quit_button_clicked(self):
         self.visual_U_button_quit.setEnabled(False)
-        self.plot_U_R()
-
-        self.scatter_U.setOpacity(1.0)
-        self.line_hooked.setAlpha(1.0, auto=False)
-        self.line_focused.setAlpha(0, auto=False)
+        self.plot_graph_container.update_color(mode="Global")
         print("Quit button clicked")
 
     def closeEvent(self, event):
