@@ -121,6 +121,7 @@ class PlotGraphContainer(QWidget):
         )
         self.line_focused = pg.PlotDataItem(
             connect='pairs',
+            symbolPen=PLOT_UAV_PEN_COLOR,
         )
         self.line_focused.curve.setZValue(1)
         self.line_focused.scatter.setZValue(0)
@@ -187,10 +188,6 @@ class PlotGraphContainer(QWidget):
         tmp_layout.addWidget(self.legend_displayer, stretch=0, alignment=Qt.AlignmentFlag.AlignCenter)
         QTimer.singleShot(0, self._resize)
 
-    def showEvent(self, e):
-        super().showEvent(e)
-        QTimer.singleShot(0, self._resize)
-
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self._resize()
@@ -209,7 +206,7 @@ class PlotGraphContainer(QWidget):
 
         tmp_width = max(1, tmp_width)
         tmp_height = max(1, tmp_height)
-        self.plot_graph.setGeometry((width - tmp_width) // 2, (height - tmp_height), tmp_width, tmp_height)
+        self.plot_graph.setGeometry((width - tmp_width) // 2, (height - tmp_height) // 2, tmp_width, tmp_height)
         self.plot_graph.resize(tmp_width, tmp_height)
         self.adjust_range()
 
@@ -251,13 +248,18 @@ class PlotGraphContainer(QWidget):
             self.canvas.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
             self.canvas.showGrid(x=True, y=True, alpha=0.1)
 
+    def update_U_id(self, v):
+        self.U_id = v
+        self.update_color()
+
     def update_color(self):
         if self.plot_mode == "Global":
             self.scatter_U_Brush = PLOT_UAV_BRUSH_COLOR
             self.line_hooked.setAlpha(1.0, auto=False)
             self.line_focused.setAlpha(0, auto=False)
-        else:
-            self.scatter_U_Brush = [PLOT_UAV_BRUSH_COLOR + "10" if i != self.U_id else PLOT_UAV_BRUSH_COLOR for i in range(len(self.U_list))]
+        elif self.plot_mode == "Focus":
+            self.scatter_U_Brush = [PLOT_UAV_BRUSH_COLOR + "10" if i != self.U_id else PLOT_UAV_BRUSH_COLOR for i in
+                                    range(len(self.U_list))]
             self.line_hooked.setAlpha(0.03, auto=False)
             self.line_focused.setAlpha(1, auto=False)
 
@@ -298,7 +300,8 @@ class PlotGraphContainer(QWidget):
     def update_focus(self):
         focus_x, focus_y = self.U_list[self.U_id].x, self.U_list[self.U_id].y
         tmp_D_x, tmp_D_y = self.scatter_D.getData()
-        tmp_R_unhooked_x, tmp_R_unhooked_y = self.line_unhooked.getOriginalDataset()
+        tmp_R_unhooked_x, tmp_R_unhooked_y = (e if e is not None else [] for e in self.line_unhooked.getOriginalDataset())
+        tmp_R_unhooked_x, tmp_R_unhooked_y = tmp_R_unhooked_x[::2], tmp_R_unhooked_y[::2]
         if self.U_list[self.U_id].hooked_request is None:  # If the focused UAV doesn't have hooked request
             self.line_focused.setData(
                 # Display lines that go from the focused UAV to depots and to active request pickup nodes
@@ -452,7 +455,7 @@ class Window(QMainWindow):
         self.visual_U_id = QSpinBox()
         self.visual_U_id.setStatusTip("Set the UAV viewpoint ID (0 ~ (UAV number-1))")
         self.visual_U_id.setSingleStep(1)
-        self.visual_U_id.valueChanged.connect(lambda value: setattr(self.plot_graph_container, "U_id", value))
+        self.visual_U_id.valueChanged.connect(self.plot_graph_container.update_U_id)
         self.visual_U_id.setValue(0)
         print(f"U_id: {self.plot_graph_container.U_id}")
         self.visual_U_id.setReadOnly(True)
