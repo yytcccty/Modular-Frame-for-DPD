@@ -92,20 +92,24 @@ class PlotGraphContainer(QWidget):
         super().__init__(parent)
         self.plot_container = QWidget(self)
         self.plot_graph = pg.PlotWidget(self.plot_container, background="w")
-        self.canvas = self.plot_graph.getPlotItem()
-        self.view_box = self.canvas.getViewBox()
-        self.view_box.setAspectLocked(True, ratio=1.0)
-        self.legend = self.canvas.addLegend(offset=None, colCount=4)
-        self.legend.setParentItem(None)
-        self.legend.setLabelTextColor('k')
-        self.legend_height = 40
+        self.plot_graph.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
 
         self.pic_bg = pg.ImageItem()
         self.pic_bg.setZValue(-10)
+
+        self.canvas = self.plot_graph.getPlotItem()
         self.canvas.addItem(self.pic_bg)
         self.canvas.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
         self.canvas.setContentsMargins(0, 0, 0, 0)
         self.canvas.hideButtons()
+
+        self.view_box = self.canvas.getViewBox()
+        self.view_box.setAspectLocked(True, ratio=1.0)
+
+        self.legend = self.canvas.addLegend(offset=None, colCount=4)
+        self.legend.setParentItem(None)
+        self.legend.setLabelTextColor('k')
+        self.legend_height = 40
 
         self.legend_displayer = QGraphicsView()
         self.legend_displayer.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -121,7 +125,7 @@ class PlotGraphContainer(QWidget):
         self.expected_range = None
 
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.plot_graph.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+
         tmp_layout = QVBoxLayout(self)
         tmp_layout.setSpacing(0)
         tmp_layout.setContentsMargins(0, 0, 0, 0)
