@@ -26,17 +26,17 @@ PLOT_UAV_BRUSH_COLOR = "#91D9FF"  # UAV symbol face color
 PLOT_REQUEST_SIZE = 7  # Request symbol size
 PLOT_REQUEST_P_BRUSH_COLOR = "#FFBC7E"  # Request pickup node symbol face color
 PLOT_REQUEST_D_BRUSH_COLOR = "#F27635"  # Request delivery node symbol face color
-PLOT_REQUEST_SYMBOL_COLOR = "#000000"   # Request symbol edge color
-PLOT_REQUEST_UNHOOKED_LINE_COLOR = ["#C0A99A","#FFF649"]  # Unhooked request line (between pickup and delivery nodes) color
-PLOT_REQUEST_HOOKED_LINE_COLOR = ["b", "#B0FFFF"]  # Hooked request line (between corresponding UAV and delivery nodes) color
+PLOT_REQUEST_SYMBOL_COLOR = "#000000"  # Request symbol edge color
+PLOT_REQUEST_UNHOOKED_LINE_COLOR = ["#C0A99A", "#FFF649"]  # Unhooked request line (from pickup to delivery nodes) color
+PLOT_REQUEST_HOOKED_LINE_COLOR = ["b", "#B0FFFF"]  # Hooked request line (from UAV to corresponding delivery node) color
 PLOT_REQUEST_FOCUSED_LINE_COLOR = PLOT_REQUEST_HOOKED_LINE_COLOR  # Line color in focused mode
 
 # Application setting parameters
-ORGANIZATION_NAME = "HPU"   # Organization parameter name
-APPLICATION_NAME = "ModularDPD" # Application parameter name
-DATASET_PATH_NAME = "datasetPath"   # Dataset file path parameter name
+ORGANIZATION_NAME = "HPU"  # Organization parameter name
+APPLICATION_NAME = "ModularDPD"  # Application parameter name
+DATASET_PATH_NAME = "datasetPath"  # Dataset file path parameter name
 GEOMETRY_NAME = "geometry"  # Application geometry parameter name
-WINDOW_STATE_NAME = "windowState"   # Application window state parameter name
+WINDOW_STATE_NAME = "windowState"  # Application window state parameter name
 
 
 class Listener(QObject):  # The class that monitors the data returned from the process
@@ -159,7 +159,6 @@ class PlotGraphContainer(QWidget):
         self.plot_graph.resize(tmp_width, tmp_height)
         self.adjust_range()
 
-
     def set_ratio(self, ratio):
         print(f"Change ratio to: {ratio}")
         self._ratio = ratio
@@ -178,8 +177,8 @@ class PlotGraphContainer(QWidget):
         self.expected_range = (x_min, x_max, y_min, y_max)
 
         self.view_box.setLimits(
-            xMin=x_min,xMax=x_max,
-            yMin=y_min,yMax=y_max,
+            xMin=x_min, xMax=x_max,
+            yMin=y_min, yMax=y_max,
             maxXRange=x_max - x_min,
             maxYRange=y_max - y_min,
         )
@@ -523,9 +522,12 @@ class Window(QMainWindow):
 
     def plot_palette_update(self):
         self.plot_mode = self.ML_r_u_u.currentIndex()
-        self.line_unhooked.setPen(pg.mkPen(PLOT_REQUEST_UNHOOKED_LINE_COLOR[self.plot_mode], style=pg.QtCore.Qt.PenStyle.DotLine))
-        self.line_hooked.setPen(pg.mkPen(PLOT_REQUEST_HOOKED_LINE_COLOR[self.plot_mode], style=pg.QtCore.Qt.PenStyle.DashDotDotLine))
-        self.line_focused.setPen(pg.mkPen(PLOT_REQUEST_FOCUSED_LINE_COLOR[self.plot_mode], style=pg.QtCore.Qt.PenStyle.DashLine))
+        self.line_unhooked.setPen(
+            pg.mkPen(PLOT_REQUEST_UNHOOKED_LINE_COLOR[self.plot_mode], style=pg.QtCore.Qt.PenStyle.DotLine))
+        self.line_hooked.setPen(
+            pg.mkPen(PLOT_REQUEST_HOOKED_LINE_COLOR[self.plot_mode], style=pg.QtCore.Qt.PenStyle.DashDotDotLine))
+        self.line_focused.setPen(
+            pg.mkPen(PLOT_REQUEST_FOCUSED_LINE_COLOR[self.plot_mode], style=pg.QtCore.Qt.PenStyle.DashLine))
 
     def plot_U_R(self):
         self.scatter_U.setData(pos=[(uav.x, uav.y) for uav in self.U_list])
