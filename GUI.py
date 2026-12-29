@@ -97,6 +97,8 @@ class PlotGraphContainer(QWidget):
         self.view_box.setAspectLocked(True, ratio=1.0)
         self.legend = self.canvas.addLegend(offset=None, colCount=4)
         self.legend.setParentItem(None)
+        self.legend.setLabelTextColor('k')
+        self.legend_height = 40
 
         self.pic_bg = pg.ImageItem()
         self.pic_bg.setZValue(-10)
@@ -112,7 +114,8 @@ class PlotGraphContainer(QWidget):
         self.legend_displayer.setFrameShape(QFrame.Shape.NoFrame)
         self.legend_displayer.setScene(pg.GraphicsScene())
         self.legend_displayer.scene().addItem(self.legend)
-        self.legend_displayer.setMaximumHeight(120)
+        self.legend_displayer.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.legend_displayer.setFixedHeight(self.legend_height)
 
         self._ratio = 1.0
         self.expected_range = None
@@ -120,9 +123,10 @@ class PlotGraphContainer(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.plot_graph.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         tmp_layout = QVBoxLayout(self)
+        tmp_layout.setSpacing(0)
         tmp_layout.setContentsMargins(0, 0, 0, 0)
         tmp_layout.addWidget(self.plot_container, stretch=1)
-        tmp_layout.addWidget(self.legend_displayer, stretch=0)
+        tmp_layout.addWidget(self.legend_displayer, stretch=0, alignment=Qt.AlignmentFlag.AlignCenter)
         QTimer.singleShot(0, self._resize)
 
     def showEvent(self, e):
@@ -147,9 +151,10 @@ class PlotGraphContainer(QWidget):
 
         tmp_width = max(1, tmp_width)
         tmp_height = max(1, tmp_height)
-        self.plot_graph.setGeometry((width - tmp_width) // 2, (height - tmp_height) // 2, tmp_width, tmp_height)
+        self.plot_graph.setGeometry((width - tmp_width) // 2, (height - tmp_height), tmp_width, tmp_height)
         self.plot_graph.resize(tmp_width, tmp_height)
         self.adjust_range()
+
 
     def set_ratio(self, ratio):
         print(f"Change ratio to: {ratio}")
