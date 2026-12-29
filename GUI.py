@@ -107,6 +107,7 @@ class PlotGraphContainer(QWidget):
             pen=pg.mkPen(PLOT_UAV_PEN_COLOR),
             brush=pg.mkBrush(PLOT_UAV_BRUSH_COLOR),
         )
+        self.scatter_U_Brush = None
         self.scatter_U.setZValue(20)
         self.line_unhooked = pg.PlotDataItem(
             connect='pairs',
@@ -174,7 +175,7 @@ class PlotGraphContainer(QWidget):
         self._ratio = 1.0
         self.expected_range = None
         self.U_list = None
-        self.U_id = None
+        self.U_id = 0
         self.plot_mode = "Global"
 
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -252,12 +253,11 @@ class PlotGraphContainer(QWidget):
 
     def update_color(self):
         if self.plot_mode == "Global":
-            # self.scatter_U.setBrush([PLOT_UAV_BRUSH_COLOR] * len(self.U_list))
+            self.scatter_U_Brush = PLOT_UAV_BRUSH_COLOR
             self.line_hooked.setAlpha(1.0, auto=False)
             self.line_focused.setAlpha(0, auto=False)
         else:
-            self.scatter_U.setBrush(
-                [PLOT_UAV_BRUSH_COLOR + "10" if i != self.U_id else PLOT_UAV_BRUSH_COLOR for i in range(len(self.U_list))])
+            self.scatter_U_Brush = [PLOT_UAV_BRUSH_COLOR + "10" if i != self.U_id else PLOT_UAV_BRUSH_COLOR for i in range(len(self.U_list))]
             self.line_hooked.setAlpha(0.03, auto=False)
             self.line_focused.setAlpha(1, auto=False)
 
@@ -270,7 +270,7 @@ class PlotGraphContainer(QWidget):
         """
         if U_list is None:
             return
-        self.scatter_U.setData(pos=[(uav.x, uav.y) for uav in U_list])
+        self.scatter_U.setData(pos=[(uav.x, uav.y) for uav in U_list], brush=self.scatter_U_Brush)
         self.U_list = U_list
         tmp_num = sum(1 for uav in U_list if uav.hooked_request is not None)
         self.line_hooked.setData(x=[e for uav in U_list if uav.hooked_request is not None for e in
@@ -296,8 +296,6 @@ class PlotGraphContainer(QWidget):
         self.line_focused.setPen(pg.mkPen(PLOT_REQUEST_FOCUSED_LINE_COLOR[mode], style=pg.QtCore.Qt.PenStyle.DashLine))
 
     def update_focus(self):
-        if self.U_id is None:
-            return
         focus_x, focus_y = self.U_list[self.U_id].x, self.U_list[self.U_id].y
         tmp_D_x, tmp_D_y = self.scatter_D.getData()
         tmp_R_unhooked_x, tmp_R_unhooked_y = self.line_unhooked.getOriginalDataset()
@@ -327,16 +325,15 @@ class PlotGraphContainer(QWidget):
     def update_plot(self, D_list=None, U_list=None, R_dict=None):
         if D_list is not None:
             self.update_D(D_list)  # Plot depot positions
-        if U_list is not None:
-            self.update_U(U_list)  # Plot UAV positions and hooked states
         if R_dict is not None:
             self.update_R(R_dict)  # Plot Unhooked requests
+        if U_list is not None:
+            self.update_U(U_list)  # Plot UAV positions and hooked states
 
-    def switch_mode(self, mode: str = "Global", U_id=None):
+    def switch_mode(self, mode: str = "Global"):
         self.plot_mode = mode
-        self.U_id = U_id
-        self.update_U(U_list=self.U_list)
         self.update_color()
+        self.update_U(U_list=self.U_list)
 
 
 class Window(QMainWindow):
@@ -449,10 +446,15 @@ class Window(QMainWindow):
 
         self.dialog_start_block = None
 
+        self.plot_graph_container = PlotGraphContainer()
+        self.plot_mode = 0
+
         self.visual_U_id = QSpinBox()
         self.visual_U_id.setStatusTip("Set the UAV viewpoint ID (0 ~ (UAV number-1))")
         self.visual_U_id.setSingleStep(1)
+        self.visual_U_id.valueChanged.connect(lambda value: setattr(self.plot_graph_container, "U_id", value))
         self.visual_U_id.setValue(0)
+        print(f"U_id: {self.plot_graph_container.U_id}")
         self.visual_U_id.setReadOnly(True)
         self.visual_U_button_enter = QPushButton("Enter")
         self.visual_U_button_enter.setStatusTip("Enter the corresponding individual UAV viewpoint")
@@ -473,9 +475,6 @@ class Window(QMainWindow):
 
         ML_l_d.addLayout(ML_l_d_l)
         ML_l_d.addLayout(ML_l_d_r)
-
-        self.plot_graph_container = PlotGraphContainer()
-        self.plot_mode = 0
 
         ML_l.addWidget(self.plot_graph_container)
         ML_l.addLayout(ML_l_d)
@@ -659,7 +658,7 @@ class Window(QMainWindow):
 
     def enter_button_clicked(self):
         self.visual_U_button_quit.setEnabled(True)
-        self.plot_graph_container.switch_mode(mode="Focus", U_id=self.visual_U_id.value())
+        self.plot_graph_container.switch_mode(mode="Focus")
         print("Enter button clicked")
 
     def quit_button_clicked(self):
