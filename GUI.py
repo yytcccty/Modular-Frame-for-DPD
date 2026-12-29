@@ -90,9 +90,21 @@ class BlockDialog(QDialog):  # Dialog class that blocks the whole application
 class PlotGraphContainer(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.plot_container = QWidget(self)
-        self.plot_graph = pg.PlotWidget(self.plot_container, background="w")
-        self.plot_graph.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        self.m_container = QWidget(self)
+        self.plot_m = pg.PlotWidget(self.m_container, background="w")
+        self.plot_m.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+
+        self.b_container = QWidget(self)
+        self.b_container.setFixedWidth(100)
+        self.plot_b = pg.PlotWidget(self.b_container, background="w")
+        self.plot_b.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+
+        self.bar_b = pg.BarGraphItem(x0=[0, 0, 0], width=[10, 20, 30], y=[100, 200, 300], height=10)
+
+        self.b_canvas = self.plot_b.getPlotItem()
+        self.b_canvas.addItem(self.bar_b)
+        self.b_canvas.setContentsMargins(0, 0, 0, 0)
+        self.b_canvas.hideButtons()
 
         self.pic_bg = pg.ImageItem()
         self.pic_bg.setZValue(-10)
@@ -126,22 +138,22 @@ class PlotGraphContainer(QWidget):
         self.line_focused.curve.setZValue(1)
         self.line_focused.scatter.setZValue(0)
 
-        self.canvas = self.plot_graph.getPlotItem()
-        self.canvas.addItem(self.pic_bg)
-        self.canvas.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
-        self.canvas.setContentsMargins(0, 0, 0, 0)
-        self.canvas.hideButtons()
+        self.m_canvas = self.plot_m.getPlotItem()
+        self.m_canvas.addItem(self.pic_bg)
+        self.m_canvas.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
+        self.m_canvas.setContentsMargins(0, 0, 0, 0)
+        self.m_canvas.hideButtons()
 
-        self.legend = self.canvas.addLegend(offset=None, colCount=4)
+        self.legend = self.m_canvas.addLegend(offset=None, colCount=4)
         self.legend.setParentItem(None)
         self.legend.setLabelTextColor('k')
         self.legend_height = 40
 
-        self.canvas.addItem(self.scatter_D)
+        self.m_canvas.addItem(self.scatter_D)
         self.legend.addItem(self.scatter_D, "Depot")
-        self.canvas.addItem(self.scatter_U)
+        self.m_canvas.addItem(self.scatter_U)
         self.legend.addItem(self.scatter_U, "UAV")
-        self.canvas.addItem(self.line_unhooked)
+        self.m_canvas.addItem(self.line_unhooked)
         pickup_legend_sample = pg.ScatterPlotItem(
             symbol='s',
             size=PLOT_REQUEST_SIZE,
@@ -157,10 +169,10 @@ class PlotGraphContainer(QWidget):
         )
 
         self.legend.addItem(delivery_legend_sample, "Delivery Point")
-        self.canvas.addItem(self.line_hooked)
-        self.canvas.addItem(self.line_focused)
+        self.m_canvas.addItem(self.line_hooked)
+        self.m_canvas.addItem(self.line_focused)
 
-        self.view_box = self.canvas.getViewBox()
+        self.view_box = self.m_canvas.getViewBox()
         self.view_box.setAspectLocked(True, ratio=1.0)
 
         self.legend_displayer = QGraphicsView()
@@ -179,13 +191,27 @@ class PlotGraphContainer(QWidget):
         self.U_id = 0
         self.plot_mode = "Global"
 
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
-        tmp_layout = QVBoxLayout(self)
+
+        tmp_layout = QVBoxLayout()
         tmp_layout.setSpacing(0)
         tmp_layout.setContentsMargins(0, 0, 0, 0)
-        tmp_layout.addWidget(self.plot_container, stretch=1)
+        tmp_layout.addWidget(self.m_container, stretch=1)
         tmp_layout.addWidget(self.legend_displayer, stretch=0, alignment=Qt.AlignmentFlag.AlignCenter)
+
+        b_layout = QVBoxLayout(self.b_container)
+        b_layout.setContentsMargins(0, 0, 0, 0)
+        b_layout.setSpacing(0)
+        b_layout.addWidget(self.plot_b)
+
+        main_layout = QHBoxLayout(self)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
+        main_layout.addWidget(self.b_container, stretch=0)
+        main_layout.addLayout(tmp_layout, stretch=1)
+
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+
         QTimer.singleShot(0, self._resize)
 
     def resizeEvent(self, e):
@@ -193,7 +219,7 @@ class PlotGraphContainer(QWidget):
         self._resize()
 
     def _resize(self):
-        width, height = self.plot_container.width(), self.plot_container.height()
+        width, height = self.m_container.width(), self.m_container.height()
         if width <= 0 or height <= 0:
             return
 
@@ -206,8 +232,8 @@ class PlotGraphContainer(QWidget):
 
         tmp_width = max(1, tmp_width)
         tmp_height = max(1, tmp_height)
-        self.plot_graph.setGeometry((width - tmp_width) // 2, (height - tmp_height) // 2, tmp_width, tmp_height)
-        self.plot_graph.resize(tmp_width, tmp_height)
+        self.plot_m.setGeometry((width - tmp_width) // 2, (height - tmp_height) // 2, tmp_width, tmp_height)
+        self.plot_m.resize(tmp_width, tmp_height)
         self.adjust_range()
 
     def set_ratio(self, ratio):
@@ -217,8 +243,8 @@ class PlotGraphContainer(QWidget):
 
     def adjust_range(self):
         if self.expected_range is not None:
-            self.canvas.setXRange(self.expected_range[0], self.expected_range[1], padding=0.)
-            self.canvas.setYRange(self.expected_range[2], self.expected_range[3], padding=0.)
+            self.m_canvas.setXRange(self.expected_range[0], self.expected_range[1], padding=0.)
+            self.m_canvas.setYRange(self.expected_range[2], self.expected_range[3], padding=0.)
 
     def update_region(self, width, height, bg_desc):
         self.set_ratio(ratio=width / height)
@@ -236,8 +262,8 @@ class PlotGraphContainer(QWidget):
         self.adjust_range()
 
         if bg_desc is not None:  # Need to set the background picture according to the given path
-            self.canvas.showAxes(selection=False, showValues=False)
-            self.canvas.showGrid(x=False, y=False)
+            self.m_canvas.showAxes(selection=False, showValues=False)
+            self.m_canvas.showGrid(x=False, y=False)
             # np.flipud: invert the first axis (row axis) of the image nparray since the drawing Y axis points upwards while the Image Y axis points downwards
             bg_nparray = np.flipud(np.array(Image.open(bg_desc)))
             # axisOrder='row-major': pyqtgraph processes image as (column, row, ...) while Image processes image as (row, column, ...)
@@ -245,8 +271,8 @@ class PlotGraphContainer(QWidget):
             self.pic_bg.setRect(x_min, y_min, x_max - x_min, y_max - y_min)
         else:
             self.pic_bg.clear()
-            self.canvas.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
-            self.canvas.showGrid(x=True, y=True, alpha=0.1)
+            self.m_canvas.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
+            self.m_canvas.showGrid(x=True, y=True, alpha=0.1)
 
     def update_U_id(self, v):
         self.U_id = v
@@ -457,7 +483,6 @@ class Window(QMainWindow):
         self.visual_U_id.setSingleStep(1)
         self.visual_U_id.valueChanged.connect(self.plot_graph_container.update_U_id)
         self.visual_U_id.setValue(0)
-        print(f"U_id: {self.plot_graph_container.U_id}")
         self.visual_U_id.setReadOnly(True)
         self.visual_U_button_enter = QPushButton("Enter")
         self.visual_U_button_enter.setStatusTip("Enter the corresponding individual UAV viewpoint")
