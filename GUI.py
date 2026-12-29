@@ -96,6 +96,33 @@ class PlotGraphContainer(QWidget):
 
         self.pic_bg = pg.ImageItem()
         self.pic_bg.setZValue(-10)
+        self.scatter_D = pg.ScatterPlotItem(
+            size=PLOT_DEPOT_SIZE,
+            pen=pg.mkPen(PLOT_DEPOT_PEN_COLOR),
+            brush=pg.mkBrush(PLOT_DEPOT_BRUSH_COLOR),
+        )
+        self.scatter_D.setZValue(10)
+        self.scatter_U = pg.ScatterPlotItem(
+            size=PLOT_UAV_SIZE,
+            pen=pg.mkPen(PLOT_UAV_PEN_COLOR),
+            brush=pg.mkBrush(PLOT_UAV_BRUSH_COLOR),
+        )
+        self.scatter_U.setZValue(20)
+        self.line_unhooked = pg.PlotDataItem(
+            connect='pairs',
+            symbol='s',
+            symbolPen=PLOT_REQUEST_SYMBOL_COLOR,
+            symbolSize=PLOT_REQUEST_SIZE,
+        )
+        self.line_hooked = pg.PlotDataItem(
+            connect='pairs',
+            symbolPen=PLOT_UAV_PEN_COLOR,
+        )
+        self.line_focused = pg.PlotDataItem(
+            connect='pairs',
+        )
+        self.line_focused.curve.setZValue(1)
+        self.line_focused.scatter.setZValue(0)
 
         self.canvas = self.plot_graph.getPlotItem()
         self.canvas.addItem(self.pic_bg)
@@ -103,13 +130,36 @@ class PlotGraphContainer(QWidget):
         self.canvas.setContentsMargins(0, 0, 0, 0)
         self.canvas.hideButtons()
 
-        self.view_box = self.canvas.getViewBox()
-        self.view_box.setAspectLocked(True, ratio=1.0)
-
         self.legend = self.canvas.addLegend(offset=None, colCount=4)
         self.legend.setParentItem(None)
         self.legend.setLabelTextColor('k')
         self.legend_height = 40
+
+        self.canvas.addItem(self.scatter_D)
+        self.legend.addItem(self.scatter_D, "Depot")
+        self.canvas.addItem(self.scatter_U)
+        self.legend.addItem(self.scatter_U, "UAV")
+        self.canvas.addItem(self.line_unhooked)
+        pickup_legend_sample = pg.ScatterPlotItem(
+            symbol='s',
+            size=PLOT_REQUEST_SIZE,
+            pen=PLOT_REQUEST_SYMBOL_COLOR,
+            brush=PLOT_REQUEST_P_BRUSH_COLOR,
+        )
+        self.legend.addItem(pickup_legend_sample, "Pickup Point")
+        delivery_legend_sample = pg.ScatterPlotItem(
+            symbol='s',
+            size=PLOT_REQUEST_SIZE,
+            pen=PLOT_REQUEST_SYMBOL_COLOR,
+            brush=PLOT_REQUEST_D_BRUSH_COLOR,
+        )
+
+        self.legend.addItem(delivery_legend_sample, "Delivery Point")
+        self.canvas.addItem(self.line_hooked)
+        self.canvas.addItem(self.line_focused)
+
+        self.view_box = self.canvas.getViewBox()
+        self.view_box.setAspectLocked(True, ratio=1.0)
 
         self.legend_displayer = QGraphicsView()
         self.legend_displayer.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -169,7 +219,7 @@ class PlotGraphContainer(QWidget):
             self.canvas.setXRange(self.expected_range[0], self.expected_range[1], padding=0.)
             self.canvas.setYRange(self.expected_range[2], self.expected_range[3], padding=0.)
 
-    def update(self, width, height, bg_desc):
+    def update_region(self, width, height, bg_desc):
         self.set_ratio(ratio=width / height)
 
         x_min, x_max = -width * MAP_PADDING, width * (1 + MAP_PADDING)
@@ -196,6 +246,40 @@ class PlotGraphContainer(QWidget):
             self.pic_bg.clear()
             self.canvas.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
             self.canvas.showGrid(x=True, y=True, alpha=0.1)
+
+    def update_opacity(self, mode: str = "Global"):
+        if mode == "Global":
+            self.scatter_U.setOpacity(1.0)
+            self.line_hooked.setAlpha(1.0, auto=False)
+            self.line_focused.setAlpha(0, auto=False)
+        else:
+            pass
+
+    def update_D(self, D_list):
+        self.scatter_D.setData(pos=D_list)
+
+    def update_U(self, U_list):
+        self.scatter_U.setData(pos=[(uav.x, uav.y) for uav in U_list])
+        tmp_num = sum(1 for uav in U_list if uav.hooked_request is not None)
+        self.line_hooked.setData(x=[e for uav in U_list if uav.hooked_request is not None for e in
+                                    (uav.x, uav.hooked_request[0])],
+                                 y=[e for uav in U_list if uav.hooked_request is not None for e in
+                                    (uav.y, uav.hooked_request[1])],
+                                 symbol=['o', 's'] * tmp_num,
+                                 symbolSize=[PLOT_UAV_SIZE, PLOT_REQUEST_SIZE] * tmp_num,
+                                 symbolBrush=[PLOT_UAV_BRUSH_COLOR, PLOT_REQUEST_D_BRUSH_COLOR] * tmp_num,
+                                 )
+
+    def update_R(self, R_dict):
+        self.line_unhooked.setData(x=[e for v in R_dict.values() for e in (v["pk_x"], v["de_x"])],
+                                   y=[e for v in R_dict.values() for e in (v["pk_y"], v["de_y"])],
+                                   symbolBrush=[PLOT_REQUEST_P_BRUSH_COLOR, PLOT_REQUEST_D_BRUSH_COLOR] * len(R_dict),
+                                   )
+
+    def update_palette(self, mode):
+        self.line_unhooked.setPen(pg.mkPen(PLOT_REQUEST_UNHOOKED_LINE_COLOR[mode], style=pg.QtCore.Qt.PenStyle.DotLine))
+        self.line_hooked.setPen(pg.mkPen(PLOT_REQUEST_HOOKED_LINE_COLOR[mode], style=pg.QtCore.Qt.PenStyle.DashDotDotLine))
+        self.line_focused.setPen(pg.mkPen(PLOT_REQUEST_FOCUSED_LINE_COLOR[mode], style=pg.QtCore.Qt.PenStyle.DashLine))
 
 
 class Window(QMainWindow):
@@ -239,9 +323,6 @@ class Window(QMainWindow):
 
         ML_r_u.addWidget(self.ML_r_u_u)
         ML_r_u.addLayout(ML_r_u_d)
-        self.D_list = None
-        self.U_list = None
-        self.R_dict = None  # R_active_dict
 
         self.input_bound_w = QDoubleSpinBox()
         self.input_bound_w.setStatusTip("Set the map width")
@@ -342,58 +423,6 @@ class Window(QMainWindow):
         ML_l.addWidget(self.plot_graph_container)
         ML_l.addLayout(ML_l_d)
 
-        self.scatter_D = pg.ScatterPlotItem(
-            size=PLOT_DEPOT_SIZE,
-            pen=pg.mkPen(PLOT_DEPOT_PEN_COLOR),
-            brush=pg.mkBrush(PLOT_DEPOT_BRUSH_COLOR),
-        )
-        self.scatter_D.setZValue(10)
-        self.scatter_U = pg.ScatterPlotItem(
-            size=PLOT_UAV_SIZE,
-            pen=pg.mkPen(PLOT_UAV_PEN_COLOR),
-            brush=pg.mkBrush(PLOT_UAV_BRUSH_COLOR),
-        )
-        self.scatter_U.setZValue(20)
-        self.line_unhooked = pg.PlotDataItem(
-            connect='pairs',
-            symbol='s',
-            symbolPen=PLOT_REQUEST_SYMBOL_COLOR,
-            symbolSize=PLOT_REQUEST_SIZE,
-        )
-        self.line_hooked = pg.PlotDataItem(
-            connect='pairs',
-            symbolPen=PLOT_UAV_PEN_COLOR,
-        )
-        self.line_focused = pg.PlotDataItem(
-            connect='pairs',
-        )
-        self.line_focused.curve.setZValue(1)
-        self.line_focused.scatter.setZValue(0)
-
-        self.plot_graph_container.canvas.addItem(self.scatter_D)
-        self.plot_graph_container.legend.addItem(self.scatter_D, "Depot")
-        self.plot_graph_container.canvas.addItem(self.scatter_U)
-        self.plot_graph_container.legend.addItem(self.scatter_U, "UAV")
-
-        self.plot_graph_container.canvas.addItem(self.line_unhooked)
-        pickup_legend_sample = pg.ScatterPlotItem(
-            symbol='s',
-            size=PLOT_REQUEST_SIZE,
-            pen=PLOT_REQUEST_SYMBOL_COLOR,
-            brush=PLOT_REQUEST_P_BRUSH_COLOR,
-        )
-        self.plot_graph_container.legend.addItem(pickup_legend_sample, "Pickup Point")
-        delivery_legend_sample = pg.ScatterPlotItem(
-            symbol='s',
-            size=PLOT_REQUEST_SIZE,
-            pen=PLOT_REQUEST_SYMBOL_COLOR,
-            brush=PLOT_REQUEST_D_BRUSH_COLOR,
-        )
-
-        self.plot_graph_container.legend.addItem(delivery_legend_sample, "Delivery Point")
-        self.plot_graph_container.canvas.addItem(self.line_hooked)
-        self.plot_graph_container.canvas.addItem(self.line_focused)
-
         self.button_start = QPushButton("Start")
         self.button_start.setEnabled(True)
         self.button_start.setFlat(True)
@@ -470,14 +499,12 @@ class Window(QMainWindow):
             finished, total = detail
             self.dialog_start_block.update_progress(finished, total)
         elif desc == "Initialized":
-            (t, self.D_list, self.U_list, self.R_dict), width, height, bg_desc = detail
-            self.plot_graph_container.update(width, height, bg_desc)
-
-            self.scatter_U.setOpacity(1.0)
-            self.scatter_D.setData(pos=self.D_list)
-            self.line_hooked.setAlpha(1.0, auto=False)
-            self.line_focused.setAlpha(0, auto=False)
-            self.plot_U_R()
+            (t, D_list, U_list, R_dict), width, height, bg_desc = detail
+            self.plot_graph_container.update_region(width, height, bg_desc)
+            self.plot_graph_container.update_opacity("Global")
+            self.plot_graph_container.update_D(D_list)
+            self.plot_graph_container.update_U(U_list)
+            self.plot_graph_container.update_R(R_dict)
 
             self.label_timestep.setText(f"Time step: {t}")
             self.dialog_start_block.close()
@@ -492,11 +519,12 @@ class Window(QMainWindow):
             self.log.append(f"Time horizon reached ({detail} steps)")
             self.end_button_clicked(verbose=False)
         elif desc == "Stepped":
-            reward, (t, _, self.U_list, self.R_dict) = detail
+            reward, (t, _, U_list, R_dict) = detail
             if self.visual_U_button_quit.isEnabled():
                 self.plot_focus(self.visual_U_id.value())
             else:
-                self.plot_U_R()
+                self.plot_graph_container.update_U(U_list)
+                self.plot_graph_container.update_R(R_dict)
             self.label_timestep.setText(f"Time step: {t}")
             self.log.append("Environment Stepped")
             if self.button_auto_step_status == 1:
@@ -519,32 +547,6 @@ class Window(QMainWindow):
         self.visual_U_id.setReadOnly(not self.visual_U_id.isReadOnly())
         self.visual_U_button_enter.setEnabled(not self.visual_U_button_enter.isEnabled())
         self.button_dataset_path.setEnabled(not self.button_dataset_path.isEnabled())
-
-    def plot_palette_update(self):
-        self.plot_mode = self.ML_r_u_u.currentIndex()
-        self.line_unhooked.setPen(
-            pg.mkPen(PLOT_REQUEST_UNHOOKED_LINE_COLOR[self.plot_mode], style=pg.QtCore.Qt.PenStyle.DotLine))
-        self.line_hooked.setPen(
-            pg.mkPen(PLOT_REQUEST_HOOKED_LINE_COLOR[self.plot_mode], style=pg.QtCore.Qt.PenStyle.DashDotDotLine))
-        self.line_focused.setPen(
-            pg.mkPen(PLOT_REQUEST_FOCUSED_LINE_COLOR[self.plot_mode], style=pg.QtCore.Qt.PenStyle.DashLine))
-
-    def plot_U_R(self):
-        self.scatter_U.setData(pos=[(uav.x, uav.y) for uav in self.U_list])
-        tmp_num = sum(1 for uav in self.U_list if uav.hooked_request is not None)
-        self.line_hooked.setData(x=[e for uav in self.U_list if uav.hooked_request is not None for e in
-                                    (uav.x, uav.hooked_request[0])],
-                                 y=[e for uav in self.U_list if uav.hooked_request is not None for e in
-                                    (uav.y, uav.hooked_request[1])],
-                                 symbol=['o', 's'] * tmp_num,
-                                 symbolSize=[PLOT_UAV_SIZE, PLOT_REQUEST_SIZE] * tmp_num,
-                                 symbolBrush=[PLOT_UAV_BRUSH_COLOR, PLOT_REQUEST_D_BRUSH_COLOR] * tmp_num,
-                                 )
-        self.line_unhooked.setData(x=[e for v in self.R_dict.values() for e in (v["pk_x"], v["de_x"])],
-                                   y=[e for v in self.R_dict.values() for e in (v["pk_y"], v["de_y"])],
-                                   symbolBrush=[PLOT_REQUEST_P_BRUSH_COLOR, PLOT_REQUEST_D_BRUSH_COLOR] * len(
-                                       self.R_dict),
-                                   )
 
     def plot_focus(self, U_id):
         self.scatter_U.setBrush(
@@ -595,7 +597,7 @@ class Window(QMainWindow):
                                      buttons=QMessageBox.StandardButton.Ok)
                 return
 
-        self.plot_palette_update()
+        self.plot_graph_container.update_palette(self.ML_r_u_u.currentIndex())
         self.dialog_start_block = BlockDialog(self, "Obtaining the background image", self.cmd_queue, self.data_queue)
         self.dialog_start_block.show()
         self.cmd_queue.put(("start", self.get_init_input()))
