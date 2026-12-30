@@ -104,9 +104,9 @@ def get_tile(zoom, x, y):
 class UAV:
     def __init__(self, init_cord: tuple[float, float], uav_para: tuple[float, float]):
         """
-        UAV parameter initialization
-        :param init_cord: Initial coordinates of UAV (at some depot) expressed as (x,y)
-        :param uav_para: UAV parameter (velocity, energy_lim)
+        UAV parameter initialization :param init_cord: Initial coordinates of UAV (at some depot) expressed as (x,y)
+        :param uav_para: UAV parameter (velocity, energy_lim). Velocity unit: meter/minute. Energy limit is equal
+            to capable flying minutes with full battery, but the consumption per "step" is random
         """
         self.x_init = init_cord[0]  # UAV initial x-coordinate
         self.y_init = init_cord[1]  # UAV initial y-coordinate
@@ -114,11 +114,11 @@ class UAV:
         self.x = init_cord[0]  # UAV current x-coordinate
         self.y = init_cord[1]  # UAV current y-coordinate
 
-        self.velocity = uav_para[0]  # UAV velocity (a constant float)
+        self.velocity = uav_para[0]  # UAV velocity (a constant float) (unit: meter / minute)
         self.energy_lim = uav_para[1]  # UAV energy capacity (unit: energy unit)
         self.energy = self.energy_lim  # UAV current energy level (unit: energy unit)
 
-        self.hooked_request = None  # The request that UAV has served its pickup point (None: not hooked; (x,y) delivery point coordinate)
+        self.hooked_request = None  # The request that UAV has served its pickup point (None: not hooked; (x,y): delivery point coordinate)
         self.at_depot = True  # "True" if UAV is currently at some depot, "False" otherwise
 
     def reset(self):
@@ -153,11 +153,13 @@ class DIY_Env:
 
         self.U_num = uav_num
         self.U_type_num = uav_type_num
+        self.U_max_speed = None
+        self.U_min_speed = None
         self.U_list = []
 
         self.rng = np.random.default_rng(seed)
         self.t = 0  # Environment timestep
-        self.T_horizon = 31536000  # Environment maximum timestep
+        self.T_horizon = 31536000  # Environment maximum timestep in minutes
 
         self.R_density = request_density
         self.R_id = 0  # Provide id for newly generated request
@@ -180,9 +182,9 @@ class DIY_Env:
         """
         Initialize three fundamental parts in environment: Request, Depot and UAV
         """
-        self.init_request()  # Request initialization
         self.init_depot()  # Depot initialization
         self.init_UAV()  # UAV initialization
+        self.init_request()  # Request initialization
 
     def init_request(self):
         """
@@ -208,24 +210,29 @@ class DIY_Env:
         Initialize UAV instances (determining their locations according to depot locations and UAV types)
         """
 
-        self.U_max_speed = float(max(a for a, b in self.U_model))
-        self.U_min_speed = float(min(a for a, b in self.U_model))
-        self.U_model_num = len(self.U_model)
+        U_model = []
+        for _ in range(self.U_type_num):  # Generate UAV model parameters randomly
+            vel = np.clip(self.rng.normal(loc=780, scale=60), 660, 900)  # Speed in m/min
+            energy_lim = np.clip(self.rng.normal(loc=22, scale=5), 15, 35)  # Capable flying time in minutes
+            U_model.append((vel, energy_lim))
+
+        self.U_max_speed = float(max(a for a, b in U_model))
+        self.U_min_speed = float(min(a for a, b in U_model))
 
         # Divide UAVs of different models into different depots randomly
-        tmp = self.D_num * self.U_model_num  # Different categories
+        tmp = self.D_num * self.U_type_num  # Different categories
         weights = [self.rng.random() for _ in range(tmp)]  # Assign weights for each category
         s = sum(weights)  # Total weight
         divide = [int(self.U_num * i / s) for i in weights]  # UAV number of each category
         rem = self.U_num - sum(divide)  # Undistributed UAV number (from rounding possibly)
         for _ in range(rem):
             divide[self.rng.integers(0, tmp)] += 1  # Distribute them randomly
-        divide = [divide[i * self.U_model_num:(i + 1) * self.U_model_num] for i in
-                  range(self.D_num)]  # reshape from 1-D to 2-D (self.D_num * self.U_model_num)
+        # reshape from 1-D to 2-D (self.D_num * self.U_model_num)
+        divide = [divide[i * self.U_type_num:(i + 1) * self.U_type_num] for i in range(self.D_num)]
 
         for i in range(self.D_num):
-            for j in range(self.U_model_num):
-                self.U_list.extend([UAV(self.D_list[i], self.U_model[j])] * divide[i][j])  # Generate UAV instance list
+            for j in range(self.U_type_num):
+                self.U_list.extend([UAV(self.D_list[i], U_model[j])] * divide[i][j])  # Generate UAV instance list
 
     def gen_request(self) -> dict:
         """Generate one new request
@@ -449,12 +456,12 @@ class Dataset_ENV(DIY_Env):
     Dataset Source: https://github.com/cssartori/pdptw-instances
     """
 
-    def __init__(self, depot_num: int = 5, uav_num: int = 50, uav_model=None, seed: int = 7513,
+    def __init__(self, depot_num: int = 5, uav_num: int = 50, uav_type_num: int = 1, seed: int = 7513,
                  instance_path: str = "", cmd_queue: Optional[Queue] = None, data_queue: Optional[Queue] = None, ):
         self.instance_path = instance_path
         self.cmd_queue = cmd_queue
         self.data_queue = data_queue
-        super().__init__(depot_num=depot_num, uav_num=uav_num, uav_model=uav_model, seed=seed)
+        super().__init__(depot_num=depot_num, uav_num=uav_num, uav_type_num=uav_type_num, seed=seed)
 
     def init_env(self):
         data_lines = dict()

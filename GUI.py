@@ -495,6 +495,12 @@ class Window(QMainWindow):
         self.input_U_num.setSingleStep(1)
         self.input_U_num.setValue(50)
 
+        self.input_U_type_num = QSpinBox()
+        self.input_U_type_num.setStatusTip("Set the UAV type number")
+        self.input_U_type_num.setRange(1, 10 ** 6)
+        self.input_U_type_num.setSingleStep(1)
+        self.input_U_type_num.setValue(1)
+
         self.input_R_density = QSpinBox()
         self.input_R_density.setStatusTip("Set the request density (maximum request number per timestep)")
         self.input_R_density.setRange(0, 1000)
@@ -526,6 +532,9 @@ class Window(QMainWindow):
         ML_r_u_d.addStretch(1)
         ML_r_u_d.addWidget(QLabel("UAV Number:"))
         ML_r_u_d.addWidget(self.input_U_num)
+        ML_r_u_d.addStretch(1)
+        ML_r_u_d.addWidget(QLabel("UAV Type Number:"))
+        ML_r_u_d.addWidget(self.input_U_type_num)
         ML_r_u_d.addStretch(1)
         ML_r_u_d.addWidget(QLabel("Random Seed:"))
         ML_r_u_d.addWidget(self.input_seed)
@@ -627,6 +636,7 @@ class Window(QMainWindow):
                 "boundary_height": self.input_bound_h.value(),
                 "depot_num": self.input_D_num.value(),
                 "uav_num": self.input_U_num.value(),
+                "uav_type_num": self.input_U_type_num.value(),
                 "seed": self.input_seed.value(),
                 "request_density": self.input_R_density.value(),
             }
@@ -635,6 +645,7 @@ class Window(QMainWindow):
             tmp_dict = {
                 "depot_num": self.input_D_num.value(),
                 "uav_num": self.input_U_num.value(),
+                "uav_type_num": self.input_U_type_num.value(),
                 "seed": self.input_seed.value(),
                 "instance_path": self.dataset_instance_path
             }
@@ -684,6 +695,7 @@ class Window(QMainWindow):
         self.input_seed.setReadOnly(not self.input_seed.isReadOnly())
         self.input_D_num.setReadOnly(not self.input_D_num.isReadOnly())
         self.input_U_num.setReadOnly(not self.input_U_num.isReadOnly())
+        self.input_U_type_num.setReadOnly(not self.input_U_type_num.isReadOnly())
         self.input_R_density.setReadOnly(not self.input_R_density.isReadOnly())
         self.visual_U_id.setReadOnly(not self.visual_U_id.isReadOnly())
         self.visual_U_button_enter.setEnabled(not self.visual_U_button_enter.isEnabled())
