@@ -31,6 +31,15 @@ PLOT_REQUEST_UNHOOKED_LINE_COLOR = ["#C0A99A", "#FFF649"]  # Unhooked request li
 PLOT_REQUEST_HOOKED_LINE_COLOR = ["b", "#B0FFFF"]  # Hooked request line (from UAV to corresponding delivery node) color
 PLOT_REQUEST_FOCUSED_LINE_COLOR = PLOT_REQUEST_HOOKED_LINE_COLOR  # Line color in focused mode
 
+PLOT_BAR_COLOR_MAP = pg.ColorMap(
+    pos=[0., 0.5, 1],
+    color=[
+        "#670000",  # Dead Read
+        "#FCDA73",  # Unwell Yellow
+        "#55BB8A",  # Healthy Green
+    ]
+)
+
 # Application setting parameters
 ORGANIZATION_NAME = "HPU"  # Organization parameter name
 APPLICATION_NAME = "ModularDPD"  # Application parameter name
@@ -88,6 +97,10 @@ class BlockDialog(QDialog):  # Dialog class that blocks the whole application
 
 
 class PlotGraphContainer(QWidget):
+    class PercentAxis(pg.AxisItem):
+        def tickStrings(self, values: list[float], scale: float, spacing: float):
+            return [f"{v * scale * 100:.0f}%" for v in values]
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.legend_height = 40
@@ -98,14 +111,18 @@ class PlotGraphContainer(QWidget):
         self.container_b = QWidget(self)
         self.plot_b = pg.PlotWidget(background="w")
         self.plot_b.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
-        self.plot_b.setFixedWidth(100)
+        self.plot_b.setFixedWidth(150)
+        self.plot_b.setAxisItems({
+            "bottom": self.PercentAxis("bottom"),
+            "top": self.PercentAxis("top"),
+        })
 
         container_b_layout = QVBoxLayout(self.container_b)
         container_b_layout.setContentsMargins(0, 0, 0, 0)
         container_b_layout.setSpacing(0)
         container_b_layout.addWidget(self.plot_b)
 
-        self.bar_b = pg.BarGraphItem(x0=[], width=[], y=[], height=[])
+        self.bar_b = pg.BarGraphItem(x0=[], width=[], y=[], height=[], pen=None)
 
         self.canvas_b = self.plot_b.getPlotItem()
         self.canvas_b.addItem(self.bar_b)
@@ -296,11 +313,17 @@ class PlotGraphContainer(QWidget):
             self.canvas_m.showAxes(selection=(True, True, True, True), showValues=(True, True, True, True))
             self.canvas_m.showGrid(x=True, y=True, alpha=0.1)
 
+    def update_palette(self, mode):
+        self.line_unhooked.setPen(pg.mkPen(PLOT_REQUEST_UNHOOKED_LINE_COLOR[mode], style=pg.QtCore.Qt.PenStyle.DotLine))
+        self.line_hooked.setPen(
+            pg.mkPen(PLOT_REQUEST_HOOKED_LINE_COLOR[mode], style=pg.QtCore.Qt.PenStyle.DashDotDotLine))
+        self.line_focused.setPen(pg.mkPen(PLOT_REQUEST_FOCUSED_LINE_COLOR[mode], style=pg.QtCore.Qt.PenStyle.DashLine))
+
     def update_U_id(self, v):
         self.U_id = v
-        self.update_color()
+        self.update_map_color()
 
-    def update_color(self):
+    def update_map_color(self):
         if self.plot_mode == "Global":
             self.scatter_U_Brush = PLOT_UAV_BRUSH_COLOR
             self.line_hooked.setAlpha(1.0, auto=False)
@@ -340,15 +363,13 @@ class PlotGraphContainer(QWidget):
                                    symbolBrush=[PLOT_REQUEST_P_BRUSH_COLOR, PLOT_REQUEST_D_BRUSH_COLOR] * len(R_dict),
                                    )
 
-    def update_palette(self, mode):
-        self.line_unhooked.setPen(pg.mkPen(PLOT_REQUEST_UNHOOKED_LINE_COLOR[mode], style=pg.QtCore.Qt.PenStyle.DotLine))
-        self.line_hooked.setPen(
-            pg.mkPen(PLOT_REQUEST_HOOKED_LINE_COLOR[mode], style=pg.QtCore.Qt.PenStyle.DashDotDotLine))
-        self.line_focused.setPen(pg.mkPen(PLOT_REQUEST_FOCUSED_LINE_COLOR[mode], style=pg.QtCore.Qt.PenStyle.DashLine))
-
     def update_battery(self):
         uav_num = len(self.U_list)
-        self.bar_b.setOpts(x0=0, y=[i+0.5 for i in range(uav_num)], height=1.0, width=[uav.energy / uav.energy_lim for uav in self.U_list],)
+        uav_battery_percent = [uav.energy / uav.energy_lim for uav in self.U_list]
+        self.bar_b.setOpts(x0=0, y=[i + 0.5 for i in range(uav_num)], height=1.0,
+                           width=uav_battery_percent,
+                           brushes=PLOT_BAR_COLOR_MAP.map(uav_battery_percent, mode='qcolor')
+                           )
         self.view_box_b.setLimits(
             xMin=0, xMax=1,
             yMin=0, yMax=uav_num,
@@ -396,7 +417,7 @@ class PlotGraphContainer(QWidget):
 
     def switch_mode(self, mode: str = "Global"):
         self.plot_mode = mode
-        self.update_color()
+        self.update_map_color()
         self.update_U(U_list=self.U_list)
 
 
