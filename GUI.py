@@ -277,7 +277,6 @@ class PlotGraphContainer(QWidget):
         self.adjust_range()
 
     def set_ratio(self, ratio):
-        print(f"Change ratio to: {ratio}")
         self._ratio = ratio
         self._resize()
 
@@ -455,9 +454,9 @@ class Window(QMainWindow):
         ML_r_u_u_tab1 = QHBoxLayout(ML_r_u_u_tab1_widget)
         ML_r_u_u_tab2_widget = QWidget()
         ML_r_u_u_tab2 = QHBoxLayout(ML_r_u_u_tab2_widget)
-        self.ML_r_u_u.addTab(ML_r_u_u_tab1_widget, "DIY env")
+        self.ML_r_u_u.addTab(ML_r_u_u_tab1_widget, "DIY Environment")
         self.ML_r_u_u.setTabToolTip(0, "Use DIY Simulated Environment")
-        self.ML_r_u_u.addTab(ML_r_u_u_tab2_widget, "Dataset env")
+        self.ML_r_u_u.addTab(ML_r_u_u_tab2_widget, "Dataset Environment")
         self.ML_r_u_u.setTabToolTip(1, "Use Dataset-based Environment")
         ML_r_u_d = QHBoxLayout()
 
@@ -504,23 +503,30 @@ class Window(QMainWindow):
 
         ML_r_u_u_tab1.addWidget(QLabel("Map Width:"))
         ML_r_u_u_tab1.addWidget(self.input_bound_w)
+        ML_r_u_u_tab1.addStretch(1)
         ML_r_u_u_tab1.addWidget(QLabel("Map Height:"))
         ML_r_u_u_tab1.addWidget(self.input_bound_h)
+        ML_r_u_u_tab1.addStretch(1)
         ML_r_u_u_tab1.addWidget(QLabel("Request Density:"))
         ML_r_u_u_tab1.addWidget(self.input_R_density)
 
-        self.label_dataset_path = QLabel("Instance File: None")
+        self.label_dataset_path = QLabel("Instance File: N/A")
         self.dataset_instance_path = ""
         self.button_dataset_path = QPushButton("Choose instance file")
         self.button_dataset_path.setStatusTip("Select instance file in the system explorer")
         self.button_dataset_path.clicked.connect(self.instance_button_clicked)
+        ML_r_u_u_tab2.addStretch(1)
         ML_r_u_u_tab2.addWidget(self.label_dataset_path)
+        ML_r_u_u_tab2.addStretch(1)
         ML_r_u_u_tab2.addWidget(self.button_dataset_path)
+        ML_r_u_u_tab2.addStretch(1)
 
         ML_r_u_d.addWidget(QLabel("Depot Number:"))
         ML_r_u_d.addWidget(self.input_D_num)
+        ML_r_u_d.addStretch(1)
         ML_r_u_d.addWidget(QLabel("UAV Number:"))
         ML_r_u_d.addWidget(self.input_U_num)
+        ML_r_u_d.addStretch(1)
         ML_r_u_d.addWidget(QLabel("Random Seed:"))
         ML_r_u_d.addWidget(self.input_seed)
 

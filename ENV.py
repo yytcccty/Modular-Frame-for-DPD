@@ -9,7 +9,7 @@ from multiprocessing import Queue
 from typing import Optional
 
 MAP_PADDING = 0.05  # Padding value of the map drawing
-EARTH_RADIUS = 6371000  # Earth radius in meter
+EARTH_RADIUS = 6371000  # Earth radius in meters
 
 
 def get_bg_pic(lon_min: float, lon_max: float, lat_min: float, lat_max: float, cmd_queue: Optional[Queue] = None,
@@ -68,7 +68,8 @@ def get_bg_pic(lon_min: float, lon_max: float, lat_min: float, lat_max: float, c
                 pic.paste(piece, ((x - lon_min_index) * tile_res, (y - lat_min_index) * tile_res))
 
             if data_queue is not None:  # If in APP mode
-                data_queue.put(("Progress", (x - lon_min_index + 1, lon_max_index - lon_min_index + 1)))  # Sends the progress
+                data_queue.put(
+                    ("Progress", (x - lon_min_index + 1, lon_max_index - lon_min_index + 1)))  # Sends the progress
 
         pic.save(pic_path)
 
@@ -132,15 +133,15 @@ class UAV:
 
 
 class DIY_Env:
-    def __init__(self, boundary_width: float = 10., boundary_height: float = 10., depot_num: int = 5, uav_num: int = 50,
-                 uav_model=None, seed: int = 7513, request_density: int = 10, ):
+    def __init__(self, boundary_width: float = 10000., boundary_height: float = 10000., depot_num: int = 5,
+                 uav_num: int = 50, uav_type_num: int = 1, seed: int = 7513, request_density: int = 10, ):
         """
         Environment initialization. A rectangle area.
-        :param boundary_width: X coordinate range in [0., boundary_width]
-        :param boundary_height: Y coordinate range in [0., boundary_height]
-        :param depot_num: Depot number
-        :param uav_num: UAV number
-        :param uav_model: A list containing (velocity, energy_lim) models
+        :param boundary_width: X range [0., boundary_width] in meters
+        :param boundary_height: Y range [0., boundary_height] in meters
+        :param depot_num: The number of depots
+        :param uav_num: The number of UAVs
+        :param uav_type_num: The number of UAV types
         :param seed: Random seed
         :param request_density: Maximum number of new requests per time step
         """
@@ -151,10 +152,7 @@ class DIY_Env:
         self.D_list = []
 
         self.U_num = uav_num
-        self.U_model = [(0.2, 30.), (0.4, 25.), (0.6, 20.)] if uav_model is None else uav_model  # Default models
-        self.U_max_speed = float(max(a for a, b in self.U_model))
-        self.U_min_speed = float(min(a for a, b in self.U_model))
-        self.U_model_num = len(self.U_model)
+        self.U_type_num = uav_type_num
         self.U_list = []
 
         self.rng = np.random.default_rng(seed)
@@ -186,13 +184,6 @@ class DIY_Env:
         self.init_depot()  # Depot initialization
         self.init_UAV()  # UAV initialization
 
-    def init_depot(self):
-        """
-        Initialize depot location
-        """
-        self.D_list.extend([(self.rng.uniform(0.0, self.W), self.rng.uniform(0.0, self.H)) for _ in
-                            range(self.D_num)])
-
     def init_request(self):
         """
         Initialize three request-related dicts: Initial request dict, Active request dict and Unfinished request dict
@@ -205,10 +196,22 @@ class DIY_Env:
         self.R_active_dict = self.R_init_dict
         self.R_unfinished_dict = self.R_init_dict
 
+    def init_depot(self):
+        """
+        Initialize depot location
+        """
+        self.D_list.extend([(self.rng.uniform(0.0, self.W), self.rng.uniform(0.0, self.H)) for _ in
+                            range(self.D_num)])
+
     def init_UAV(self):
         """
         Initialize UAV instances (determining their locations according to depot locations and UAV types)
         """
+
+        self.U_max_speed = float(max(a for a, b in self.U_model))
+        self.U_min_speed = float(min(a for a, b in self.U_model))
+        self.U_model_num = len(self.U_model)
+
         # Divide UAVs of different models into different depots randomly
         tmp = self.D_num * self.U_model_num  # Different categories
         weights = [self.rng.random() for _ in range(tmp)]  # Assign weights for each category
@@ -442,6 +445,10 @@ class DIY_Env:
 
 
 class Dataset_ENV(DIY_Env):
+    """
+    Dataset Source: https://github.com/cssartori/pdptw-instances
+    """
+
     def __init__(self, depot_num: int = 5, uav_num: int = 50, uav_model=None, seed: int = 7513,
                  instance_path: str = "", cmd_queue: Optional[Queue] = None, data_queue: Optional[Queue] = None, ):
         self.instance_path = instance_path
@@ -484,7 +491,7 @@ class Dataset_ENV(DIY_Env):
         print(f"Map geography scope: longitude: {minn_lon}~{maxn_lon} degree, latitude: {minn_lat}~{maxn_lat} degree")
         print(f"Map geography span: longitude: {maxn_lon - minn_lon} degree, latitude: {maxn_lat - minn_lat} degree")
 
-        # Determine the 2D map width and height (padding is not considered here) in meter
+        # Determine the 2D map width and height (padding is not considered here) in meters
         self.W = EARTH_RADIUS * math.cos(math.radians(minn_lat)) * math.radians(maxn_lon - minn_lon)
         self.H = EARTH_RADIUS * math.radians(maxn_lat - minn_lat)
         print(f"Map width: {self.W}, height: {self.H}, ratio (width/height): {self.W / self.H}")
@@ -575,7 +582,7 @@ def DPD_Env_process(cmd_queue: Queue, data_queue: Queue):
                 env_para["data_queue"] = data_queue
                 env_worker = Dataset_ENV(**env_para)
                 if env_worker.bg_pic_path is None:  # If the background image is not provided
-                    continue    # Ignore this command
+                    continue  # Ignore this command
 
             s = env_worker.reset()
             data_queue.put(("Initialized", (s, env_worker.W, env_worker.H, env_worker.bg_pic_path)))
