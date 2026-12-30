@@ -104,6 +104,7 @@ class PlotGraphContainer(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.legend_height = 40
+        self.bar_width = 150
         self.container_m = QWidget(self)
         self.plot_m = pg.PlotWidget(self.container_m, background="w")
         self.plot_m.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
@@ -111,7 +112,7 @@ class PlotGraphContainer(QWidget):
         self.container_b = QWidget(self)
         self.plot_b = pg.PlotWidget(background="w")
         self.plot_b.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
-        self.plot_b.setFixedWidth(150)
+        self.plot_b.setFixedWidth(self.bar_width)
         self.plot_b.setAxisItems({
             "bottom": self.PercentAxis("bottom"),
             "top": self.PercentAxis("top"),
@@ -121,6 +122,21 @@ class PlotGraphContainer(QWidget):
         container_b_layout.setContentsMargins(0, 0, 0, 0)
         container_b_layout.setSpacing(0)
         container_b_layout.addWidget(self.plot_b)
+
+        colorbar_b = pg.ColorBarItem(
+            values=(0, 1),
+            colorMap=PLOT_BAR_COLOR_MAP,
+            orientation='h',
+            # width=self.bar_width,
+            interactive=False,
+            label="Battery"
+        )
+        container_b_colorbar = pg.GraphicsLayoutWidget()
+        container_b_colorbar.setBackground(None)
+        container_b_colorbar.setContentsMargins(0, 0, 0, 0)
+        container_b_colorbar.addItem(colorbar_b)
+        container_b_colorbar.setFixedHeight(self.legend_height)
+        container_b_colorbar.setFixedWidth(self.bar_width)
 
         self.bar_b = pg.BarGraphItem(x0=[], width=[], y=[], height=[], pen=None)
         self.bar_b_shadow = pg.BarGraphItem(x0=[], width=[], y=[], height=[], brush=pg.mkBrush(0, 0, 0, 0), pen='k')
@@ -132,21 +148,6 @@ class PlotGraphContainer(QWidget):
         self.canvas_b.showAxes(selection=(False, True, False, True), showValues=(False, True, False, True))
 
         self.view_box_b = self.canvas_b.getViewBox()
-
-        self.legend_b = self.canvas_b.addLegend(offset=None, colCount=1)
-        self.legend_b.setParentItem(None)
-        self.legend_b.setLabelTextColor('k')
-        self.legend_b.addItem(self.bar_b_shadow, "Battery")
-
-        self.legend_displayer_b = QGraphicsView()
-        self.legend_displayer_b.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.legend_displayer_b.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.legend_displayer_b.setBackgroundBrush(Qt.GlobalColor.transparent)
-        self.legend_displayer_b.setFrameShape(QFrame.Shape.NoFrame)
-        self.legend_displayer_b.setScene(pg.GraphicsScene())
-        self.legend_displayer_b.scene().addItem(self.legend_b)
-        self.legend_displayer_b.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.legend_displayer_b.setFixedHeight(self.legend_height)
 
         self.pic_bg = pg.ImageItem()
         self.pic_bg.setZValue(-10)
@@ -242,7 +243,7 @@ class PlotGraphContainer(QWidget):
         layout_b.setSpacing(0)
         layout_b.setContentsMargins(0, 0, 0, 0)
         layout_b.addWidget(self.container_b, stretch=1)
-        layout_b.addWidget(self.legend_displayer_b, stretch=0, alignment=Qt.AlignmentFlag.AlignCenter)
+        layout_b.addWidget(container_b_colorbar, stretch=0, alignment=Qt.AlignmentFlag.AlignCenter)
 
         main_layout = QHBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
