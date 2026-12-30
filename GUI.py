@@ -703,6 +703,12 @@ class Window(QMainWindow):
 
     def start_button_clicked(self):
         print("Start button clicked")
+        if self.input_U_type_num.value() > self.input_U_num.value():
+            v = QMessageBox.warning(self, "Warning", "UAV type number is greater than UAV number. Are you sure to continue?",
+                                buttons=QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
+                                defaultButton=QMessageBox.StandardButton.Cancel)
+            if v == QMessageBox.StandardButton.Cancel:
+                return
         if self.ML_r_u_u.currentIndex() == 1:
             if self.dataset_instance_path == "":
                 QMessageBox.critical(self, "Error", "Please select instance txt file first",
