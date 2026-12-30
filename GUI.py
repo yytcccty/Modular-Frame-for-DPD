@@ -32,7 +32,7 @@ PLOT_REQUEST_HOOKED_LINE_COLOR = ["b", "#B0FFFF"]  # Hooked request line (from U
 PLOT_REQUEST_FOCUSED_LINE_COLOR = PLOT_REQUEST_HOOKED_LINE_COLOR  # Line color in focused mode
 
 PLOT_BAR_COLOR_MAP = pg.ColorMap(
-    pos=[0., 0.5, 1],
+    pos=[0., 0.3, 1],
     color=[
         "#670000",  # Dead Read
         "#FCDA73",  # Unwell Yellow
@@ -103,8 +103,8 @@ class PlotGraphContainer(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.legend_height = 40
-        self.bar_width = 150
+        self.legend_height = 60
+        self.bar_width = 140
         self.container_m = QWidget(self)
         self.plot_m = pg.PlotWidget(self.container_m, background="w")
         self.plot_m.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
@@ -127,25 +127,27 @@ class PlotGraphContainer(QWidget):
             values=(0, 1),
             colorMap=PLOT_BAR_COLOR_MAP,
             orientation='h',
-            # width=self.bar_width,
             interactive=False,
-            label="Battery"
+            label=None
         )
+        bottom_axis = colorbar_b.getAxis('bottom')
+        bottom_axis.setTicks([[(0.07, "0%"), (0.5, "50%"), (0.88, "100%")]])
+        bottom_axis.setStyle(tickLength=0)
+
         container_b_colorbar = pg.GraphicsLayoutWidget()
         container_b_colorbar.setBackground(None)
-        container_b_colorbar.setContentsMargins(0, 0, 0, 0)
         container_b_colorbar.addItem(colorbar_b)
         container_b_colorbar.setFixedHeight(self.legend_height)
         container_b_colorbar.setFixedWidth(self.bar_width)
+        container_b_colorbar.ci.layout.setContentsMargins(0, 10, 0, 0)
 
         self.bar_b = pg.BarGraphItem(x0=[], width=[], y=[], height=[], pen=None)
-        self.bar_b_shadow = pg.BarGraphItem(x0=[], width=[], y=[], height=[], brush=pg.mkBrush(0, 0, 0, 0), pen='k')
 
         self.canvas_b = self.plot_b.getPlotItem()
         self.canvas_b.addItem(self.bar_b)
         self.canvas_b.setContentsMargins(0, 0, 0, 0)
         self.canvas_b.hideButtons()
-        self.canvas_b.showAxes(selection=(False, True, False, True), showValues=(False, True, False, True))
+        self.canvas_b.showAxes(selection=(False, True, False, True), showValues=False)
 
         self.view_box_b = self.canvas_b.getViewBox()
 
@@ -243,7 +245,7 @@ class PlotGraphContainer(QWidget):
         layout_b.setSpacing(0)
         layout_b.setContentsMargins(0, 0, 0, 0)
         layout_b.addWidget(self.container_b, stretch=1)
-        layout_b.addWidget(container_b_colorbar, stretch=0, alignment=Qt.AlignmentFlag.AlignCenter)
+        layout_b.addWidget(container_b_colorbar, stretch=0)
 
         main_layout = QHBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
