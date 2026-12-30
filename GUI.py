@@ -123,6 +123,7 @@ class PlotGraphContainer(QWidget):
         container_b_layout.addWidget(self.plot_b)
 
         self.bar_b = pg.BarGraphItem(x0=[], width=[], y=[], height=[], pen=None)
+        self.bar_b_shadow = pg.BarGraphItem(x0=[], width=[], y=[], height=[], brush=pg.mkBrush(0, 0, 0, 0), pen='k')
 
         self.canvas_b = self.plot_b.getPlotItem()
         self.canvas_b.addItem(self.bar_b)
@@ -135,7 +136,7 @@ class PlotGraphContainer(QWidget):
         self.legend_b = self.canvas_b.addLegend(offset=None, colCount=1)
         self.legend_b.setParentItem(None)
         self.legend_b.setLabelTextColor('k')
-        self.legend_b.addItem(self.bar_b, "Battery")
+        self.legend_b.addItem(self.bar_b_shadow, "Battery")
 
         self.legend_displayer_b = QGraphicsView()
         self.legend_displayer_b.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
