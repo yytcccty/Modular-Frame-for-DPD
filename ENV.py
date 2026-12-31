@@ -162,6 +162,7 @@ class DIY_Env:
         self.T_horizon = 31536000  # Environment maximum timestep in minutes
 
         self.R_density = request_density
+        self.R_init_num = None # Initial request number
         self.R_id = 0  # Provide id for newly generated request
         self.R_init_dict = dict()  # Initial request dict
         self.R_active_dict = dict()  # Active request dict (unhooked ones)
@@ -455,15 +456,20 @@ class Dataset_ENV(DIY_Env):
     """
     Dataset Source: https://github.com/cssartori/pdptw-instances
     """
-
     def __init__(self, depot_num: int = 5, uav_num: int = 50, uav_type_num: int = 1, seed: int = 7513,
                  instance_path: str = "", cmd_queue: Optional[Queue] = None, data_queue: Optional[Queue] = None, ):
         self.instance_path = instance_path
         self.cmd_queue = cmd_queue
         self.data_queue = data_queue
+        self.R_pending_list = None
+        self.data_lines = None
         super().__init__(depot_num=depot_num, uav_num=uav_num, uav_type_num=uav_type_num, seed=seed)
 
     def init_env(self):
+        self.process_instance()
+        super().init_env()
+
+    def process_instance(self):
         data_lines = dict()
         with open(self.instance_path, "r", encoding="utf-8") as f:  # Convert .txt instance file into the environment
             for _ in range(10):  # Read the general information about the instance
@@ -510,25 +516,38 @@ class Dataset_ENV(DIY_Env):
             node["x"] = EARTH_RADIUS * math.cos(math.radians(minn_lat)) * math.radians(node["Longitude"] - minn_lon)
             node["y"] = EARTH_RADIUS * math.radians(node["Latitude"] - minn_lat)
 
-        # Depot initialization
-        self.D_list.append((data_lines["NODES"][0]["x"], data_lines["NODES"][0]["y"]))  # NODE 0 is inherently a depot
-        self.D_list.extend([(self.rng.uniform(0.0, self.W), self.rng.uniform(0.0, self.H)) for _ in
-                            range(self.D_num - 1)])  # Generate other depots randomly
+        # Map background figure obtain
+        self.bg_pic_path = get_bg_pic(minn_lon, maxn_lon, minn_lat, maxn_lat, self.cmd_queue, self.data_queue)
 
-        # Request initialization
-        R_all_num = int((data_lines["SIZE"] - 1) / 2)  # The number of total requests
+        self.data_lines = data_lines
+
+    def init_depot(self):
+        """
+        Depot initialization
+        """
+        self.D_list.append((self.data_lines["NODES"][0]["x"], self.data_lines["NODES"][0]["y"]))  # NODE 0 is inherently a depot
+        ############
+        # Generate other depots based on K-means
+        pass
+        ############
+
+    def init_request(self):
+        """
+        Request initialization
+        """
+        R_all_num = int((self.data_lines["SIZE"] - 1) / 2)  # The number of total requests
         # Store the dynamic requests (index is the arrival time)
-        self.R_pending_list = [[] for _ in range(data_lines["ROUTE-TIME"])]
+        self.R_pending_list = [[] for _ in range(self.data_lines["ROUTE-TIME"])]
         for i in range(R_all_num):  # Raw request format convert
             tmp_dict = {
-                "pk_x": data_lines["NODES"][i + 1]["x"],
-                "pk_y": data_lines["NODES"][i + 1]["y"],
-                "pk_start": data_lines["NODES"][i + 1]["TW_start"],
-                "pk_ddl": data_lines["NODES"][i + 1]["TW_end"],
-                "de_x": data_lines["NODES"][i + 1 + R_all_num]["x"],
-                "de_y": data_lines["NODES"][i + 1 + R_all_num]["y"],
-                "de_start": data_lines["NODES"][i + 1 + R_all_num]["TW_start"],
-                "de_ddl": data_lines["NODES"][i + 1 + R_all_num]["TW_end"],
+                "pk_x": self.data_lines["NODES"][i + 1]["x"],
+                "pk_y": self.data_lines["NODES"][i + 1]["y"],
+                "pk_start": self.data_lines["NODES"][i + 1]["TW_start"],
+                "pk_ddl": self.data_lines["NODES"][i + 1]["TW_end"],
+                "de_x": self.data_lines["NODES"][i + 1 + R_all_num]["x"],
+                "de_y": self.data_lines["NODES"][i + 1 + R_all_num]["y"],
+                "de_start": self.data_lines["NODES"][i + 1 + R_all_num]["TW_start"],
+                "de_ddl": self.data_lines["NODES"][i + 1 + R_all_num]["TW_end"],
             }
             if tmp_dict["pk_start"] == 0:  # Take the requests with pickup start time = 0 as the initial ones
                 self.R_init_dict[self.R_id] = tmp_dict
@@ -541,12 +560,6 @@ class Dataset_ENV(DIY_Env):
         self.R_init_num = len(self.R_init_dict)
         self.R_active_dict = self.R_init_dict
         self.R_unfinished_dict = self.R_init_dict
-
-        # UAV initialization
-        self.init_UAV()
-
-        # Map background figure obtain
-        self.bg_pic_path = get_bg_pic(minn_lon, maxn_lon, minn_lat, maxn_lat, self.cmd_queue, self.data_queue)
 
     def step_request(self):
         new_arrived_requests_dict = {i + self.R_id: r for i, r in
