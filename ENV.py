@@ -655,5 +655,4 @@ if __name__ == '__main__':
         print(f"Time step: ", t)
         print(f"Reward: ", reward)
         print(f"Active Request Number: {len(Active_request_info)}")
-    kmeans
     pass
