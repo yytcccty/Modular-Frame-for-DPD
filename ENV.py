@@ -8,6 +8,8 @@ from PIL import Image
 from multiprocessing import Queue
 from typing import Optional
 
+from scipy.cluster.vq import kmeans2
+
 MAP_PADDING = 0.05  # Padding value of the map drawing
 EARTH_RADIUS = 6371000  # Earth radius in meters
 
@@ -162,7 +164,7 @@ class DIY_Env:
         self.T_horizon = 31536000  # Environment maximum timestep in minutes
 
         self.R_density = request_density
-        self.R_init_num = None # Initial request number
+        self.R_init_num = None  # Initial request number
         self.R_id = 0  # Provide id for newly generated request
         self.R_init_dict = dict()  # Initial request dict
         self.R_active_dict = dict()  # Active request dict (unhooked ones)
@@ -456,6 +458,7 @@ class Dataset_ENV(DIY_Env):
     """
     Dataset Source: https://github.com/cssartori/pdptw-instances
     """
+
     def __init__(self, depot_num: int = 5, uav_num: int = 50, uav_type_num: int = 1, seed: int = 7513,
                  instance_path: str = "", cmd_queue: Optional[Queue] = None, data_queue: Optional[Queue] = None, ):
         self.instance_path = instance_path
@@ -521,15 +524,33 @@ class Dataset_ENV(DIY_Env):
 
         self.data_lines = data_lines
 
+    def k_means_depot(self):
+        """
+        Generate (self.D_num - 1) depot coordinates using K means clustering
+        Returns:
+            A list of (D.x, D.y) coordinates
+        """
+        k = self.D_num - 1  # Random depot number
+        if k <= 0:
+            return []
+
+        n = int((self.data_lines["SIZE"] - 1) / 2)  # The number of total requests
+        points = np.asarray([((self.data_lines["NODES"][i]["x"] + self.data_lines["NODES"][i + n]["x"]) / 2.,
+                              (self.data_lines["NODES"][i]["y"] + self.data_lines["NODES"][i + n]["y"]) / 2.)
+                             for i in range(1, n + 1)], dtype=float)  # Get the mid-point of request pairs
+        # Determine the depot locations using kmeans
+        centers, _ = kmeans2(data=points, k=k, iter=100, minit="++", seed=self.rng)
+
+        centers = [(x, y) for x, y in centers]
+        return centers
+
     def init_depot(self):
         """
         Depot initialization
         """
-        self.D_list.append((self.data_lines["NODES"][0]["x"], self.data_lines["NODES"][0]["y"]))  # NODE 0 is inherently a depot
-        ############
-        # Generate other depots based on K-means
-        pass
-        ############
+        self.D_list.append(
+            (self.data_lines["NODES"][0]["x"], self.data_lines["NODES"][0]["y"]))  # NODE 0 is inherently a depot
+        self.D_list += self.k_means_depot()
 
     def init_request(self):
         """
@@ -634,5 +655,5 @@ if __name__ == '__main__':
         print(f"Time step: ", t)
         print(f"Reward: ", reward)
         print(f"Active Request Number: {len(Active_request_info)}")
-
+    kmeans
     pass
