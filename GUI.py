@@ -389,7 +389,7 @@ class PlotGraphContainer(QWidget):
         tmp_R_unhooked_x, tmp_R_unhooked_y = tmp_R_unhooked_x[::2], tmp_R_unhooked_y[::2]
         if self.U_list[self.U_id].hooked_request is None:  # If the focused UAV doesn't have hooked request
             self.line_focused.setData(
-                # Display lines that go from the focused UAV to depots and to active request pickup nodes
+                # Display lines that go from the focused UAV to depots and unhooked request pickup nodes
                 x=[e for d in tmp_D_x for e in (focus_x, d)] + [e for d in tmp_R_unhooked_x for e in (focus_x, d)],
                 y=[e for d in tmp_D_y for e in (focus_y, d)] + [e for d in tmp_R_unhooked_y for e in (focus_y, d)],
                 symbol=['o'] * len(tmp_D_x) * 2 + ['o', 's'] * len(tmp_R_unhooked_x),

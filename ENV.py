@@ -167,8 +167,8 @@ class DIY_Env:
         self.R_init_num = None  # Initial request number
         self.R_id = 0  # Provide id for newly generated request
         self.R_init_dict = dict()  # Initial request dict
-        self.R_active_dict = dict()  # Active request dict (unhooked ones)
-        self.R_unfinished_dict = dict()  # Unfinished request dict (unhooked and hooked but miss-hooked ones)
+        self.R_possible_dict = dict()  # Possible request dict (pickup and delivery point deadlines later than now)
+        self.R_unhooked_dict = dict()  # Unhooked request dict (possible and pickup point unsatisfied)
 
         self.bg_pic_path = None  # Mark the background picture path
 
@@ -191,15 +191,15 @@ class DIY_Env:
 
     def init_request(self):
         """
-        Initialize three request-related dicts: Initial request dict, Active request dict and Unfinished request dict
+        Initialize three request-related dicts: Initial request dict, Possible request dict and Unhooked request dict
         """
         self.R_init_num = self.rng.integers(0, self.R_density, endpoint=True)  # Initial request number
         # Initial request generation
         self.R_init_dict = {i: self.gen_request() for i in range(self.R_init_num)}
         self.R_id = self.R_init_num  # Update R_id
-        # Initially, active requests and unfinished requests are initial requests
-        self.R_active_dict = self.R_init_dict
-        self.R_unfinished_dict = self.R_init_dict
+        # Initially, possible requests and unhooked requests are initial requests
+        self.R_possible_dict = self.R_init_dict
+        self.R_unhooked_dict = self.R_init_dict
 
     def init_depot(self):
         """
@@ -277,9 +277,9 @@ class DIY_Env:
     def state(self) -> tuple[int, list[tuple[float, float]], list[UAV], dict[int, dict[str, float | int]]]:
         """
         Get the current environment State
-        :return: (current time step, depot info, UAV info, active request info)
+        :return: (current time step, depot info, UAV info, unhooked request info)
         """
-        return self.t, self.D_list, self.U_list, self.R_active_dict
+        return self.t, self.D_list, self.U_list, self.R_unhooked_dict
 
     def reset(self):
         """
@@ -289,8 +289,8 @@ class DIY_Env:
         for uav in self.U_list:  # Reset UAVs
             uav.reset()
 
-        self.R_active_dict = self.R_init_dict  # Reset active requests
-        self.R_unfinished_dict = self.R_init_dict  # Reset unfinished requests
+        self.R_possible_dict = self.R_init_dict  # Reset possible requests
+        self.R_unhooked_dict = self.R_init_dict  # Reset unhooked requests
         self.R_id = self.R_init_num  # Reset request id
         self.t = 0  # Reset time step
 
@@ -375,44 +375,44 @@ class DIY_Env:
                             uav.at_depot = True  # At some depot
                         elif dest_type == 2:  # If arrives at some pickup point
                             uav.at_depot = False  # At-depot state turns to "False"
-                            if self.R_active_dict[req_id]["pk_start"] <= self.t <= self.R_active_dict[req_id][
+                            if self.R_unhooked_dict[req_id]["pk_start"] <= self.t <= self.R_unhooked_dict[req_id][
                                 "pk_ddl"]:  # If the pickup time window is respected
-                                uav.hooked_request = (self.R_active_dict[req_id]["de_x"], self.R_active_dict[req_id][
+                                uav.hooked_request = (self.R_unhooked_dict[req_id]["de_x"], self.R_unhooked_dict[req_id][
                                     "de_y"])  # Hook the corresponding request by its id
                                 hooked_request_id_set.add(req_id)  # Record the hooked request id
-                            elif self.t < self.R_active_dict[req_id][
+                            elif self.t < self.R_unhooked_dict[req_id][
                                 "pk_start"]:  # If arrive the pickup point too early
                                 # uav.hooked_request: Hooked request id remains unchanged (Must be "None")
                                 pass
                             else:  # If arrive the pickup point too late
                                 ###############
-                                #   Impossible to happen by the following self.R_active_dict maintenance
+                                #   Impossible to happen by the following self.R_unhooked_dict maintenance
                                 pass
                                 ###############
                                 # uav.hooked_request: Hooked request id remains unchanged (Must be "None")
 
                         else:  # If arrives at the corresponding delivery point
                             uav.at_depot = False  # At-depot state turns to "False"
-                            if self.R_unfinished_dict[req_id]["de_start"] <= self.t <= self.R_unfinished_dict[req_id][
+                            if self.R_possible_dict[req_id]["de_start"] <= self.t <= self.R_possible_dict[req_id][
                                 "de_ddl"]:  # If the delivery time window is respected
                                 uav.hooked_request = None  # Hooked request state turns to "None"
                                 finished_request_id_set.add(req_id)  # Record the finished request id
 
-                            elif self.t < self.R_unfinished_dict[req_id][
+                            elif self.t < self.R_possible_dict[req_id][
                                 "de_start"]:  # If arrive the delivery point too early
                                 # uav.hooked_request: Hooked request id remains unchanged (Must be some integer)
                                 pass
 
                             else:  # If arrive the delivery point too late
                                 ###############
-                                #   Impossible to happen by the following self.R_unfinished_dict maintenance
+                                #   Impossible to happen by the following self.R_possible_dict maintenance
                                 pass
                                 ###############
                                 uav.hooked_request = None  # Turns to the no hooked request state
 
         #   #   Update two request dicts
         # Ids of the requests whose pickup was not fulfilled
-        missed_request_id_set = {k for k, v in self.R_active_dict.items() if v["pk_ddl"] <= self.t}
+        missed_request_id_set = {k for k, v in self.R_unhooked_dict.items() if v["pk_ddl"] <= self.t}
 
         #################
         #   Rewards for missed ones?
@@ -420,20 +420,20 @@ class DIY_Env:
         #################
 
         # Ids of the requests whose pickup was fulfilled but delivery wasn't fulfilled
-        failed_request_id_set = {k for k, v in self.R_unfinished_dict.items() if v["de_ddl"] <= self.t}
+        failed_request_id_set = {k for k, v in self.R_possible_dict.items() if v["de_ddl"] <= self.t}
 
         #################
         #   Rewards for failed ones?
         pass
         #################
 
-        # Remove the missed and hooked requests from the active request dict
-        tmp1 = missed_request_id_set | hooked_request_id_set
-        self.R_active_dict = {k: v for k, v in self.R_active_dict.items() if k not in tmp1}
+        # Remove the missed, failed and finished requests from the possible request dict
+        tmp2 = missed_request_id_set | failed_request_id_set | finished_request_id_set
+        self.R_possible_dict = {k: v for k, v in self.R_possible_dict.items() if k not in tmp2}
 
-        # Remove the finished, missed and failed requests from the unfinished request dict
-        tmp2 = tmp1 | failed_request_id_set
-        self.R_unfinished_dict = {k: v for k, v in self.R_unfinished_dict.items() if k not in tmp2}
+        # Remove the missed and hooked requests from the unhooked request dict
+        tmp1 = missed_request_id_set | hooked_request_id_set  # Note that failed requests won't influence tmp1
+        self.R_unhooked_dict = {k: v for k, v in self.R_unhooked_dict.items() if k not in tmp1}
 
         #   Generate new requests (possibly)
         self.step_request()
@@ -442,7 +442,7 @@ class DIY_Env:
 
     def step_request(self):
         """
-        Obtain newly arrived requests and update active request dict and unfinished request dict accordingly
+        Obtain newly arrived requests and update possible request dict and unhooked request dict accordingly
         """
         if self.rng.random() > 0.5:  # Each time step has 50% probability of generating new requests
             new_generated_request_num = self.rng.integers(1, self.R_density,
@@ -450,9 +450,8 @@ class DIY_Env:
             new_generated_requests_dict = {i: self.gen_request() for i in range(self.R_id,
                                                                                 self.R_id + new_generated_request_num)}  # Generate new requests
             self.R_id += new_generated_request_num  # Request id update
-            self.R_active_dict.update(new_generated_requests_dict)  # Add new requests into active request dict
-            self.R_unfinished_dict.update(new_generated_requests_dict)  # Add new requests into unfinished request dict
-
+            self.R_possible_dict.update(new_generated_requests_dict)  # Add new requests into possible request dict
+            self.R_unhooked_dict.update(new_generated_requests_dict)  # Add new requests into unhooked request dict
 
 class Dataset_ENV(DIY_Env):
     """
@@ -579,16 +578,15 @@ class Dataset_ENV(DIY_Env):
                 self.R_pending_list[tmp_index].append(tmp_dict)
 
         self.R_init_num = len(self.R_init_dict)
-        self.R_active_dict = self.R_init_dict
-        self.R_unfinished_dict = self.R_init_dict
+        self.R_possible_dict = self.R_init_dict
+        self.R_unhooked_dict = self.R_init_dict
 
     def step_request(self):
         new_arrived_requests_dict = {i + self.R_id: r for i, r in
                                      enumerate(self.R_pending_list[self.t])}  # Obtain newly arrived requests
         self.R_id += len(self.R_pending_list[self.t])  # Request id update
-        self.R_active_dict.update(new_arrived_requests_dict)  # Add new requests into active request dict
-        self.R_unfinished_dict.update(new_arrived_requests_dict)  # Add new requests into unfinished request dict
-
+        self.R_possible_dict.update(new_arrived_requests_dict)  # Add new requests into possible request dict
+        self.R_unhooked_dict.update(new_arrived_requests_dict)  # Add new requests into unhooked request dict
 
 def idiot_take_action(state):
     """
@@ -650,9 +648,9 @@ if __name__ == '__main__':
     env.reset()
     A_list = [(0., 0., 0, 0)] * env.U_num
     for _ in range(50):
-        reward, (t, depot_info, UAV_info, Active_request_info) = env.step(A_list)
+        reward, (t, depot_info, UAV_info, unhooked_request_info) = env.step(A_list)
         print('----------------------------------------------------------------')
         print(f"Time step: ", t)
         print(f"Reward: ", reward)
-        print(f"Active Request Number: {len(Active_request_info)}")
+        print(f"Unhooked Request Number: {len(unhooked_request_info)}")
     pass
