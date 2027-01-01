@@ -674,8 +674,8 @@ class Window(QMainWindow):
             self.visual_U_id.setValue(0)
 
             self.log.append("Environment Initialized")
-        elif desc == "Exceed":
-            self.log.append(f"Time horizon reached ({detail} steps)")
+        elif desc == "Terminated":
+            self.log.append(f"Environment Terminated (Horizon {detail} steps)")
             self.end_button_clicked(verbose=False)
         elif desc == "Stepped":
             reward, (t, _, U_list, R_dict) = detail

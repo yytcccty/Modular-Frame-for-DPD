@@ -161,7 +161,7 @@ class DIY_Env:
 
         self.rng = np.random.default_rng(seed)
         self.t = 0  # Environment timestep
-        self.T_horizon = 31536000  # Environment maximum timestep in minutes
+        self.T_horizon = 10  # Environment maximum timestep in minutes
 
         self.R_density = request_density
         self.R_init_num = None  # Initial request number
@@ -281,6 +281,14 @@ class DIY_Env:
         """
         return self.t, self.D_list, self.U_list, self.R_unhooked_dict
 
+    @property
+    def U_all_home(self):
+        """
+        Flag that marks if all UAVs are at depots
+        :return: bool, True if all UAVs are at depots and False otherwise
+        """
+        return all(uav.at_depot for uav in self.U_list)
+
     def reset(self):
         """
         Reset the environment
@@ -298,18 +306,16 @@ class DIY_Env:
 
     def step(self, A_list: list):
         """
-        Maintain environment State based on agent Action
+        Maintain environment State based on agent actions
         :param A_list: A_list[i]=(x,y,type,id), the i-th UAV action, "(x,y)" is the destination coordination, "type" is the destination type, (0: stay unmoved, 1:depot, 2: pickup node, 3: delivery node), "id" is the key in request dict if "type" is 2 or 3
         :return: rewards, next state
         """
-        self.t += 1  # Time step incremented by 1
-        if self.t > self.T_horizon:  # If exceed the environment timestep limit
-            return "Exceed", self.T_horizon
-
         ###############
         reward = 0.  # Reward
         pass
         ###############
+        terminated = False # Flag that marks if the environment would terminate
+        self.t += 1  # Time step incremented by 1
 
         hooked_request_id_set = set()  # Recode hooked request ids in this time step
         finished_request_id_set = set()  # Record finished request ids in this time step
@@ -442,7 +448,10 @@ class DIY_Env:
         #   Generate new requests (possibly)
         self.step_request()
 
-        return reward, self.state
+        if self.t > self.T_horizon and self.U_all_home:  # If no more unfinished requests and all UAVs return to depots
+            terminated = True
+
+        return reward, self.state, terminated
 
     def step_request(self):
         """
@@ -451,8 +460,7 @@ class DIY_Env:
         if self.rng.random() > 0.5:  # Each time step has 50% probability of generating new requests
             new_generated_request_num = self.rng.integers(1, self.R_density,
                                                           endpoint=True)  # Determine newly generated request number
-            new_generated_requests_dict = {i: self.gen_request() for i in range(self.R_id,
-                                                                                self.R_id + new_generated_request_num)}  # Generate new requests
+            new_generated_requests_dict = {i: self.gen_request() for i in range(self.R_id, self.R_id + new_generated_request_num)}  # Generate new requests
             self.R_id += new_generated_request_num  # Request id update
             self.R_possible_dict.update(new_generated_requests_dict)  # Add new requests into possible request dict
             self.R_unhooked_dict.update(new_generated_requests_dict)  # Add new requests into unhooked request dict
@@ -633,9 +641,9 @@ def DPD_Env_process(cmd_queue: Queue, data_queue: Queue):
         elif received == "step":
             if env_worker is not None:
                 a = idiot_take_action(env_worker.state)
-                r, s = env_worker.step(a)
-                if r == "Exceed":
-                    data_queue.put(("Exceed", s))
+                r, s, terminated = env_worker.step(a)
+                if terminated:
+                    data_queue.put(("Terminated", env_worker.T_horizon))
                 else:
                     data_queue.put(("Stepped", (r, s)))
             else:
@@ -652,7 +660,7 @@ if __name__ == '__main__':
     env.reset()
     A_list = [(0., 0., 0, 0)] * env.U_num
     for _ in range(50):
-        reward, (t, depot_info, UAV_info, unhooked_request_info) = env.step(A_list)
+        reward, (t, depot_info, UAV_info, unhooked_request_info), tmted = env.step(A_list)
         print('----------------------------------------------------------------')
         print(f"Time step: ", t)
         print(f"Reward: ", reward)
