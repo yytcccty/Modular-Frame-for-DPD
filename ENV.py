@@ -411,7 +411,7 @@ class DIY_Env:
                                 uav.hooked_request = None  # Turns to the no hooked request state
 
         #   #   Update two request dicts
-        # Ids of the requests whose pickup was not fulfilled
+        # Ids of the requests whose pickup ddl is exceeded
         missed_request_id_set = {k for k, v in self.R_unhooked_dict.items() if v["pk_ddl"] <= self.t}
 
         #################
@@ -419,7 +419,7 @@ class DIY_Env:
         pass
         #################
 
-        # Ids of the requests whose pickup was fulfilled but delivery wasn't fulfilled
+        # Ids of the requests whose delivery ddl is exceeded
         failed_request_id_set = {k for k, v in self.R_possible_dict.items() if v["de_ddl"] <= self.t}
 
         #################
@@ -427,13 +427,17 @@ class DIY_Env:
         pass
         #################
 
-        # Remove the missed, failed and finished requests from the possible request dict
+        # Remove the missed, failed and finished ones from the possible request dict (impossible in the future)
         tmp2 = missed_request_id_set | failed_request_id_set | finished_request_id_set
         self.R_possible_dict = {k: v for k, v in self.R_possible_dict.items() if k not in tmp2}
 
-        # Remove the missed and hooked requests from the unhooked request dict
-        tmp1 = missed_request_id_set | hooked_request_id_set  # Note that failed requests won't influence tmp1
+        # Remove the missed and hooked ones from the unhooked request dict (no need to consider failed ones explicitly)
+        tmp1 = missed_request_id_set | hooked_request_id_set
         self.R_unhooked_dict = {k: v for k, v in self.R_unhooked_dict.items() if k not in tmp1}
+
+        # All - missed - failed = possible
+        # All - missed - failed - hooked = unhooked
+        # Hooked + unhooked = possible
 
         #   Generate new requests (possibly)
         self.step_request()
