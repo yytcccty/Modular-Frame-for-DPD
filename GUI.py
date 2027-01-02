@@ -675,7 +675,13 @@ class Window(QMainWindow):
 
             self.log.append("Environment Initialized")
         elif desc == "Terminated":
-            self.log.append(f"Environment Terminated (Horizon {detail} steps)")
+            if detail:
+                self.log.append("Environment Terminated with every UAV back at some depot!")
+            else:
+                self.log.append("Environment Terminated with fallen UAVs!")
+            self.end_button_clicked(verbose=False)
+        elif desc == "Truncated":
+            self.log.append(f"Environment Truncated (Maximum {detail} steps)!")
             self.end_button_clicked(verbose=False)
         elif desc == "Stepped":
             reward, (t, _, U_list, R_dict) = detail

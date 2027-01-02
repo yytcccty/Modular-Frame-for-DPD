@@ -122,6 +122,7 @@ class UAV:
 
         self.hooked_request = None  # The request that UAV has served its pickup point (None: not hooked; (x,y): delivery point coordinate)
         self.at_depot = True  # "True" if UAV is currently at some depot, "False" otherwise
+        self.is_terminated = False  # "True" if UAV runs out of energy before arriving at some depot, "False" otherwise
 
     def reset(self):
         """
@@ -132,6 +133,7 @@ class UAV:
         self.energy = self.energy_lim  # UAV energy level reset
         self.hooked_request = None  # UAV-request link reset
         self.at_depot = True  # UAV at depot flag reset
+        self.is_terminated = False # UAV termination flag reset
 
 
 class DIY_Env:
@@ -162,7 +164,7 @@ class DIY_Env:
         self.rng = np.random.default_rng(seed)
         self.t = 0  # Environment timestep
         self.horizon_R = 525600  # The latest deadline of requests
-        self.T_truncated = 600  # Environment maximum timestep in minutes (truncated)
+        self.T_truncated = 525600  # Environment maximum timestep in minutes (used for truncation determination)
 
         self.R_density = request_density
         self.R_init_num = None  # Initial request number
@@ -283,10 +285,18 @@ class DIY_Env:
         return self.t, self.D_list, self.U_list, self.R_unhooked_dict
 
     @property
-    def U_all_home(self):
+    def check_terminated(self):
         """
-        Flag that marks if all UAVs are at depots
-        :return: bool, True if all UAVs are at depots and False otherwise
+        Check if the environment is terminated
+        :return: bool, True if all UAVs are terminated and False otherwise
+        """
+        return all(uav.is_terminated for uav in self.U_list)
+
+    @property
+    def U_are_all_home(self):
+        """
+        Check if all UAVs are at some depot
+        :return: bool, True if all UAVs are at some depot and False otherwise
         """
         return all(uav.at_depot for uav in self.U_list)
 
@@ -315,8 +325,6 @@ class DIY_Env:
         reward = 0.  # Reward
         pass
         ###############
-        terminated = False # Flag that marks if the environment would terminate
-        truncated = False  # Flag that marks if the environment would truncate
         self.t += 1  # Time step incremented by 1
 
         hooked_request_id_set = set()  # Recode hooked request ids in this time step
@@ -324,6 +332,8 @@ class DIY_Env:
 
         # Update UAVs status based on Action list
         for uav, (dest_x, dest_y, dest_type, req_id) in zip(self.U_list, A_list):
+            if uav.is_terminated:   # If the UAV is paralysed
+                continue
             expected_energy_consumed = (
                 max(0., self.rng.normal(loc=1.0, scale=0.1)))  # The probabilistic energy consumption if needed
             if dest_type == 0:  # If told to stay
@@ -418,6 +428,10 @@ class DIY_Env:
                                 ###############
                                 uav.hooked_request = None  # Turns to the no hooked request state
 
+            # If the UAV runs out of energy in the air, or returns to depots after no more requests
+            if (not uav.at_depot and uav.energy <=0.) or (self.t > self.horizon_R and uav.at_depot):
+                uav.is_terminated = True    # Set the termination flag to True
+
         #   #   Update two request dicts
         # Ids of the requests whose pickup ddl is exceeded
         missed_request_id_set = {k for k, v in self.R_unhooked_dict.items() if v["pk_ddl"] <= self.t}
@@ -450,10 +464,9 @@ class DIY_Env:
         #   Generate new requests (possibly)
         self.step_request()
 
-        if self.t > self.horizon_R and self.U_all_home:  # If no more unfinished requests and all UAVs return to depots
-            terminated = True
-        if self.t > self.T_truncated:  # If maximum time exceeded
-            truncated = True
+        truncated = self.t > self.T_truncated  # Check if the environment is truncated
+        terminated = self.check_terminated  # Check if the environment is terminated
+
         return reward, self.state, truncated, terminated
 
     def step_request(self):
@@ -527,6 +540,7 @@ class Dataset_ENV(DIY_Env):
         print(f"Map width: {self.W}, height: {self.H}, ratio (width/height): {self.W / self.H}")
 
         self.horizon_R = data_lines["ROUTE-TIME"]  # Record the time horizon
+        self.T_truncated = self.horizon_R + 100  # Assume that the return takes maximum 100 minutes
 
         # Infer the coordinates of nodes
         for node in data_lines["NODES"].values():
@@ -646,7 +660,9 @@ def DPD_Env_process(cmd_queue: Queue, data_queue: Queue):
                 a = idiot_take_action(env_worker.state)
                 r, s, truncated, terminated = env_worker.step(a)
                 if terminated:
-                    data_queue.put(("Terminated", env_worker.horizon_R))
+                    data_queue.put(("Terminated", env_worker.U_are_all_home))
+                elif truncated:
+                    data_queue.put(("Truncated", env_worker.T_truncated))
                 else:
                     data_queue.put(("Stepped", (r, s)))
             else:
