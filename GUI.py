@@ -306,9 +306,11 @@ class PlotGraphContainer(QWidget):
         if bg_desc is not None:  # Need to set the background picture according to the given path
             self.canvas_m.showAxes(selection=False, showValues=False)
             self.canvas_m.showGrid(x=False, y=False)
-            # np.flipud: invert the first axis (row axis) of the image nparray since the drawing Y axis points upwards while the Image Y axis points downwards
+            # np.flipud: invert the first axis (row axis) of the image nparray since the drawing Y axis points upwards
+            # while the ImageFile Y axis points downwards
             bg_nparray = np.flipud(np.array(Image.open(bg_desc)))
-            # axisOrder='row-major': pyqtgraph processes image as (column, row, ...) while Image processes image as (row, column, ...)
+            # axisOrder='row-major': pyqtgraph processes image as (column, row, ...) while Image processes image as
+            # (row, column, ...)
             self.pic_bg.setImage(bg_nparray, axisOrder="row-major")
             self.pic_bg.setRect(x_min, y_min, x_max - x_min, y_max - y_min)
         else:
@@ -471,14 +473,14 @@ class Window(QMainWindow):
         self.input_bound_w.setRange(1, 1e6)
         self.input_bound_w.setSingleStep(0.50)
         self.input_bound_w.setDecimals(2)
-        self.input_bound_w.setValue(10)
+        self.input_bound_w.setValue(10000)
 
         self.input_bound_h = QDoubleSpinBox()
         self.input_bound_h.setStatusTip("Set the map height")
         self.input_bound_h.setRange(1, 1e6)
         self.input_bound_h.setSingleStep(0.50)
         self.input_bound_h.setDecimals(2)
-        self.input_bound_h.setValue(10)
+        self.input_bound_h.setValue(10000)
 
         self.input_seed = QSpinBox()
         self.input_seed.setStatusTip("Set the random seed")
@@ -510,10 +512,10 @@ class Window(QMainWindow):
         self.input_R_density.setSingleStep(1)
         self.input_R_density.setValue(10)
 
-        ML_r_u_u_tab1.addWidget(QLabel("Map Width:"))
+        ML_r_u_u_tab1.addWidget(QLabel("Map Width (Meter):"))
         ML_r_u_u_tab1.addWidget(self.input_bound_w)
         ML_r_u_u_tab1.addStretch(1)
-        ML_r_u_u_tab1.addWidget(QLabel("Map Height:"))
+        ML_r_u_u_tab1.addWidget(QLabel("Map Height (Meter):"))
         ML_r_u_u_tab1.addWidget(self.input_bound_h)
         ML_r_u_u_tab1.addStretch(1)
         ML_r_u_u_tab1.addWidget(QLabel("Request Density:"))
@@ -570,7 +572,10 @@ class Window(QMainWindow):
         ML_l_d_r.addWidget(self.visual_U_button_enter)
         ML_l_d_r.addWidget(self.visual_U_button_quit)
 
-        self.label_timestep = QLabel("Time step")
+        self.label_timestep = QLabel("Time step:")
+        self.label_timestep.setStatusTip("Format: Current time step/Request horizon/Environment maximum time step")
+        self.label_timestep_t1 = None
+        self.label_timestep_t2 = None
         ML_l_d_l_d.addWidget(QLabel("UAV viewpoint ID:"))
         ML_l_d_l_d.addWidget(self.visual_U_id)
         ML_l_d_l.addLayout(ML_l_d_l_d)
@@ -660,12 +665,12 @@ class Window(QMainWindow):
             finished, total = detail
             self.dialog_start_block.update_progress(finished, total)
         elif desc == "Initialized":
-            (t, D_list, U_list, R_dict), width, height, bg_desc = detail
+            (t, D_list, U_list, R_dict), width, height, bg_desc, self.label_timestep_t1, self.label_timestep_t2 = detail
 
             self.plot_graph_container.update_region(width, height, bg_desc)
             self.plot_graph_container.update_plot(D_list=D_list, U_list=U_list, R_dict=R_dict)
 
-            self.label_timestep.setText(f"Time step: {t}")
+            self.label_timestep.setText(f"Time step: {t}/{self.label_timestep_t1}/{self.label_timestep_t2}")
             self.dialog_start_block.close()
 
             self.core_button_clicked()
@@ -686,7 +691,7 @@ class Window(QMainWindow):
         elif desc == "Stepped":
             reward, (t, _, U_list, R_dict) = detail
             self.plot_graph_container.update_plot(U_list=U_list, R_dict=R_dict)
-            self.label_timestep.setText(f"Time step: {t}")
+            self.label_timestep.setText(f"Time step: {t}/{self.label_timestep_t1}/{self.label_timestep_t2}")
             self.log.append("Environment Stepped")
             if self.button_auto_step_status == 1:
                 self.timer_auto_step.start(1000)

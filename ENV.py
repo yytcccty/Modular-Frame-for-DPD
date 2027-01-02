@@ -133,7 +133,7 @@ class UAV:
         self.energy = self.energy_lim  # UAV energy level reset
         self.hooked_request = None  # UAV-request link reset
         self.at_depot = True  # UAV at depot flag reset
-        self.is_terminated = False # UAV termination flag reset
+        self.is_terminated = False  # UAV termination flag reset
 
 
 class DIY_Env:
@@ -164,7 +164,7 @@ class DIY_Env:
         self.rng = np.random.default_rng(seed)
         self.t = 0  # Environment timestep
         self.horizon_R = 525600  # The latest deadline of requests
-        self.T_truncated = 525600  # Environment maximum timestep in minutes (used for truncation determination)
+        self.T_trunc = 525600  # Environment maximum timestep in minutes (used for truncation determination)
 
         self.R_density = request_density
         self.R_init_num = None  # Initial request number
@@ -332,7 +332,7 @@ class DIY_Env:
 
         # Update UAVs status based on Action list
         for uav, (dest_x, dest_y, dest_type, req_id) in zip(self.U_list, A_list):
-            if uav.is_terminated:   # If the UAV is paralysed
+            if uav.is_terminated:  # If the UAV is paralysed
                 continue
             expected_energy_consumed = (
                 max(0., self.rng.normal(loc=1.0, scale=0.1)))  # The probabilistic energy consumption if needed
@@ -393,13 +393,15 @@ class DIY_Env:
                             uav.at_depot = True  # At some depot
                         elif dest_type == 2:  # If arrives at some pickup point
                             uav.at_depot = False  # At-depot state turns to "False"
-                            if self.R_unhooked_dict[req_id]["pk_start"] <= self.t <= self.R_unhooked_dict[req_id][
-                                "pk_ddl"]:  # If the pickup time window is respected
-                                uav.hooked_request = (self.R_unhooked_dict[req_id]["de_x"], self.R_unhooked_dict[req_id][
-                                    "de_y"])  # Hook the corresponding request by its id
+                            # If the pickup time window is respected
+                            if (self.R_unhooked_dict[req_id]["pk_start"] <=
+                                    self.t <= self.R_unhooked_dict[req_id]["pk_ddl"]):
+                                # Hook the corresponding request by its id
+                                uav.hooked_request = (self.R_unhooked_dict[req_id]["de_x"],
+                                                      self.R_unhooked_dict[req_id]["de_y"])
                                 hooked_request_id_set.add(req_id)  # Record the hooked request id
-                            elif self.t < self.R_unhooked_dict[req_id][
-                                "pk_start"]:  # If arrive the pickup point too early
+                            # If arrives the pickup point too early
+                            elif self.t < self.R_unhooked_dict[req_id]["pk_start"]:
                                 # uav.hooked_request: Hooked request id remains unchanged (Must be "None")
                                 pass
                             else:  # If arrive the pickup point too late
@@ -429,8 +431,8 @@ class DIY_Env:
                                 uav.hooked_request = None  # Turns to the no hooked request state
 
             # If the UAV runs out of energy in the air, or returns to depots after no more requests
-            if (not uav.at_depot and uav.energy <=0.) or (self.t > self.horizon_R and uav.at_depot):
-                uav.is_terminated = True    # Set the termination flag to True
+            if (not uav.at_depot and uav.energy <= 0.) or (self.t > self.horizon_R and uav.at_depot):
+                uav.is_terminated = True  # Set the termination flag to True
 
         #   #   Update two request dicts
         # Ids of the requests whose pickup ddl is exceeded
@@ -464,7 +466,7 @@ class DIY_Env:
         #   Generate new requests (possibly)
         self.step_request()
 
-        truncated = self.t > self.T_truncated  # Check if the environment is truncated
+        truncated = self.t > self.T_trunc  # Check if the environment is truncated
         terminated = self.check_terminated  # Check if the environment is terminated
 
         return reward, self.state, truncated, terminated
@@ -476,10 +478,13 @@ class DIY_Env:
         if self.rng.random() > 0.5:  # Each time step has 50% probability of generating new requests
             new_generated_request_num = self.rng.integers(1, self.R_density,
                                                           endpoint=True)  # Determine newly generated request number
-            new_generated_requests_dict = {i: self.gen_request() for i in range(self.R_id, self.R_id + new_generated_request_num)}  # Generate new requests
+            # Generate new requests
+            new_generated_requests_dict = {i: self.gen_request()
+                                           for i in range(self.R_id, self.R_id + new_generated_request_num)}
             self.R_id += new_generated_request_num  # Request id update
             self.R_possible_dict.update(new_generated_requests_dict)  # Add new requests into possible request dict
             self.R_unhooked_dict.update(new_generated_requests_dict)  # Add new requests into unhooked request dict
+
 
 class Dataset_ENV(DIY_Env):
     """
@@ -540,7 +545,7 @@ class Dataset_ENV(DIY_Env):
         print(f"Map width: {self.W}, height: {self.H}, ratio (width/height): {self.W / self.H}")
 
         self.horizon_R = data_lines["ROUTE-TIME"]  # Record the time horizon
-        self.T_truncated = self.horizon_R + 100  # Assume that the return takes maximum 100 minutes
+        self.T_trunc = self.horizon_R + 100  # Assume that the return takes maximum 100 minutes
 
         # Infer the coordinates of nodes
         for node in data_lines["NODES"].values():
@@ -617,6 +622,7 @@ class Dataset_ENV(DIY_Env):
         self.R_possible_dict.update(new_arrived_requests_dict)  # Add new requests into possible request dict
         self.R_unhooked_dict.update(new_arrived_requests_dict)  # Add new requests into unhooked request dict
 
+
 def idiot_take_action(state):
     """
     Idiot policy that all agents stay still forever
@@ -653,7 +659,8 @@ def DPD_Env_process(cmd_queue: Queue, data_queue: Queue):
                     continue  # Ignore this command
 
             s = env_worker.reset()
-            data_queue.put(("Initialized", (s, env_worker.W, env_worker.H, env_worker.bg_pic_path)))
+            data_queue.put(("Initialized", (s, env_worker.W, env_worker.H, env_worker.bg_pic_path, env_worker.horizon_R,
+                                            env_worker.T_trunc)))
 
         elif received == "step":
             if env_worker is not None:
@@ -662,7 +669,7 @@ def DPD_Env_process(cmd_queue: Queue, data_queue: Queue):
                 if terminated:
                     data_queue.put(("Terminated", env_worker.U_are_all_home))
                 elif truncated:
-                    data_queue.put(("Truncated", env_worker.T_truncated))
+                    data_queue.put(("Truncated", env_worker.T_trunc))
                 else:
                     data_queue.put(("Stepped", (r, s)))
             else:
