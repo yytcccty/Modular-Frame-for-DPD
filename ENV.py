@@ -161,7 +161,8 @@ class DIY_Env:
 
         self.rng = np.random.default_rng(seed)
         self.t = 0  # Environment timestep
-        self.T_horizon = 10  # Environment maximum timestep in minutes
+        self.horizon_R = 525600  # The latest deadline of requests
+        self.T_truncated = 600  # Environment maximum timestep in minutes (truncated)
 
         self.R_density = request_density
         self.R_init_num = None  # Initial request number
@@ -308,13 +309,14 @@ class DIY_Env:
         """
         Maintain environment State based on agent actions
         :param A_list: A_list[i]=(x,y,type,id), the i-th UAV action, "(x,y)" is the destination coordination, "type" is the destination type, (0: stay unmoved, 1:depot, 2: pickup node, 3: delivery node), "id" is the key in request dict if "type" is 2 or 3
-        :return: rewards, next state
+        :return: rewards, next state, is_truncated, is_terminated
         """
         ###############
         reward = 0.  # Reward
         pass
         ###############
         terminated = False # Flag that marks if the environment would terminate
+        truncated = False  # Flag that marks if the environment would truncate
         self.t += 1  # Time step incremented by 1
 
         hooked_request_id_set = set()  # Recode hooked request ids in this time step
@@ -448,10 +450,11 @@ class DIY_Env:
         #   Generate new requests (possibly)
         self.step_request()
 
-        if self.t > self.T_horizon and self.U_all_home:  # If no more unfinished requests and all UAVs return to depots
+        if self.t > self.horizon_R and self.U_all_home:  # If no more unfinished requests and all UAVs return to depots
             terminated = True
-
-        return reward, self.state, terminated
+        if self.t > self.T_truncated:  # If maximum time exceeded
+            truncated = True
+        return reward, self.state, truncated, terminated
 
     def step_request(self):
         """
@@ -523,7 +526,7 @@ class Dataset_ENV(DIY_Env):
         self.H = EARTH_RADIUS * math.radians(maxn_lat - minn_lat)
         print(f"Map width: {self.W}, height: {self.H}, ratio (width/height): {self.W / self.H}")
 
-        self.T_horizon = data_lines["ROUTE-TIME"]  # Record the time horizon
+        self.horizon_R = data_lines["ROUTE-TIME"]  # Record the time horizon
 
         # Infer the coordinates of nodes
         for node in data_lines["NODES"].values():
@@ -641,9 +644,9 @@ def DPD_Env_process(cmd_queue: Queue, data_queue: Queue):
         elif received == "step":
             if env_worker is not None:
                 a = idiot_take_action(env_worker.state)
-                r, s, terminated = env_worker.step(a)
+                r, s, truncated, terminated = env_worker.step(a)
                 if terminated:
-                    data_queue.put(("Terminated", env_worker.T_horizon))
+                    data_queue.put(("Terminated", env_worker.horizon_R))
                 else:
                     data_queue.put(("Stepped", (r, s)))
             else:
@@ -660,7 +663,7 @@ if __name__ == '__main__':
     env.reset()
     A_list = [(0., 0., 0, 0)] * env.U_num
     for _ in range(50):
-        reward, (t, depot_info, UAV_info, unhooked_request_info), tmted = env.step(A_list)
+        reward, (t, depot_info, UAV_info, unhooked_request_info), trunc, termin = env.step(A_list)
         print('----------------------------------------------------------------')
         print(f"Time step: ", t)
         print(f"Reward: ", reward)
